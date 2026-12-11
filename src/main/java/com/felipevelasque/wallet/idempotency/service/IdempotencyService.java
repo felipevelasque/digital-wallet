@@ -19,7 +19,6 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * Runs an operation at most once per (user, key) (ADR 20). {@code MANDATORY}: the key is claimed
  * and completed in the caller's transaction, so it is stored if and only if the operation commits.
- * A failed operation leaves no key behind, and a retry runs it again.
  */
 @Service
 @Transactional(propagation = Propagation.MANDATORY)

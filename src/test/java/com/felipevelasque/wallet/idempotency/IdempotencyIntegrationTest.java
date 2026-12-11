@@ -29,7 +29,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
-/** {@code Idempotency-Key} on deposits and transfers (ADR 20). */
 @IntegrationTest
 class IdempotencyIntegrationTest {
 

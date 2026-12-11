@@ -10,8 +10,8 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 /**
- * A used idempotency key. Rows are created by an {@code INSERT ... ON CONFLICT DO NOTHING}
- * (see {@code IdempotencyService}), never by {@code persist}, so creation needs no factory here.
+ * No factory: rows are created by an {@code INSERT ... ON CONFLICT DO NOTHING}
+ * (see {@code IdempotencyService}), never by {@code persist}.
  */
 @Entity
 @Table(name = "idempotency_keys")

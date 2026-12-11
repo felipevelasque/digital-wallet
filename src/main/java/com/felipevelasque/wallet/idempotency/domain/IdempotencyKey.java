@@ -2,10 +2,7 @@ package com.felipevelasque.wallet.idempotency.domain;
 
 import com.felipevelasque.wallet.common.exception.InvalidRequestException;
 
-/**
- * The value of the {@code Idempotency-Key} header. Any printable ASCII string without spaces,
- * up to 255 characters; clients are expected to send a UUID.
- */
+/** Clients are expected to send a UUID. */
 public record IdempotencyKey(String value) {
 
     public static final String HEADER = "Idempotency-Key";
