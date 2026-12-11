@@ -78,6 +78,12 @@ Sub-packages inside a feature: `controller`, `service`, `domain`, `repository`, 
 - **Every significant technical decision gets an ADR** in `docs/adr/` (Nygard format:
   Context, Decision, Alternatives considered, Consequences) plus a row in `docs/adr/README.md`.
   ADRs 0001 to 0020 exist. Accepted ADRs are not edited; a new ADR supersedes an old one.
+- **Comments: lean, never tutorial-style.** Comment only the *why* that the code cannot show:
+  a non-obvious decision, a trap avoided, a deliberate deviation (e.g. lock order against deadlock,
+  404 instead of 403, passing ids to avoid a stale persistence context). One or two lines; point to
+  the ADR instead of repeating it. Do not explain what Spring/JPA/Java features do, restate the code
+  ("Body of POST ...", "Mapped to 422"), or add class headers that only repeat the name. No comment
+  is better than an obvious one. Never edit comments in an applied Flyway migration (checksum).
 
 ## Tests
 
