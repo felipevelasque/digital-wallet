@@ -276,6 +276,7 @@ class TransferIntegrationTest {
     private MvcTestResult deposit(TestUser user, String amount) {
         return mvc.post().uri("/api/v1/deposits")
                 .header(HttpHeaders.AUTHORIZATION, user.bearer())
+                .header("Idempotency-Key", UUID.randomUUID().toString())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                         {"amount": %s}""".formatted(amount))
@@ -286,6 +287,7 @@ class TransferIntegrationTest {
         String descriptionJson = description == null ? "null" : "\"" + description + "\"";
         return mvc.post().uri("/api/v1/transfers")
                 .header(HttpHeaders.AUTHORIZATION, payer.bearer())
+                .header("Idempotency-Key", UUID.randomUUID().toString())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                         {"payee": "%s", "amount": %s, "description": %s}""".formatted(payee, amount, descriptionJson))

@@ -155,6 +155,7 @@ class DepositIntegrationTest {
     private MvcTestResult deposit(TestUser user, String json) {
         return mvc.post().uri("/api/v1/deposits")
                 .header(HttpHeaders.AUTHORIZATION, user.bearer())
+                .header("Idempotency-Key", UUID.randomUUID().toString())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(json)
                 .exchange();

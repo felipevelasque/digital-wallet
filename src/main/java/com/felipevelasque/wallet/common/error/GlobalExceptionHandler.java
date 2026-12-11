@@ -3,6 +3,7 @@ package com.felipevelasque.wallet.common.error;
 import com.felipevelasque.wallet.common.exception.BusinessRuleException;
 import com.felipevelasque.wallet.common.exception.ConflictException;
 import com.felipevelasque.wallet.common.exception.DomainException;
+import com.felipevelasque.wallet.common.exception.InvalidRequestException;
 import com.felipevelasque.wallet.common.exception.ResourceNotFoundException;
 import com.felipevelasque.wallet.common.exception.UnauthorizedException;
 import java.time.Instant;
@@ -28,6 +29,11 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+    @ExceptionHandler(InvalidRequestException.class)
+    ProblemDetail handleInvalidRequest(InvalidRequestException ex) {
+        return fromDomainException(HttpStatus.BAD_REQUEST, ex);
+    }
 
     @ExceptionHandler(ResourceNotFoundException.class)
     ProblemDetail handleNotFound(ResourceNotFoundException ex) {

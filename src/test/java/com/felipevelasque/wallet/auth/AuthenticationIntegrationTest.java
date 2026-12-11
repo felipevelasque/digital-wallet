@@ -88,8 +88,12 @@ class AuthenticationIntegrationTest {
     void tamperedTokenIsRejected() {
         TestUser user = TestUsers.customer(mvc);
         String token = user.accessToken();
-        char last = token.charAt(token.length() - 1);
-        String tampered = token.substring(0, token.length() - 1) + (last == 'A' ? 'B' : 'A');
+        // First character of the signature: all its bits count. The last one has 2 padding bits
+        // (256 bits in 43 Base64URL chars), so changing it can leave the signature intact.
+        int signatureStart = token.lastIndexOf('.') + 1;
+        char first = token.charAt(signatureStart);
+        String tampered = token.substring(0, signatureStart) + (first == 'A' ? 'B' : 'A')
+                + token.substring(signatureStart + 1);
 
         assertThat(getAccountWith(tampered)).hasStatus(HttpStatus.UNAUTHORIZED);
     }

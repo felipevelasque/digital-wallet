@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.felipevelasque.wallet.common.exception.BusinessRuleException;
 import com.felipevelasque.wallet.common.exception.ConflictException;
+import com.felipevelasque.wallet.common.exception.InvalidRequestException;
 import com.felipevelasque.wallet.common.exception.ResourceNotFoundException;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -41,6 +42,14 @@ class GlobalExceptionHandlerTest {
         assertThat(result).bodyJson().extractingPath("$.detail").isEqualTo("User not found.");
         assertThat(result).bodyJson().extractingPath("$.instance").isEqualTo("/fake/not-found");
         assertThat(result).bodyJson().extractingPath("$.timestamp").isNotNull();
+    }
+
+    @Test
+    void invalidRequestBecomes400() {
+        MvcTestResult result = mvc.get().uri("/fake/invalid-request").exchange();
+
+        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST).hasContentType(MediaType.APPLICATION_PROBLEM_JSON);
+        assertThat(result).bodyJson().extractingPath("$.code").isEqualTo("IDEMPOTENCY_KEY_REQUIRED");
     }
 
     @Test
@@ -117,6 +126,11 @@ class GlobalExceptionHandlerTest {
         @GetMapping("/fake/not-found")
         void notFound() {
             throw new ResourceNotFoundException("USER_NOT_FOUND", "User not found.");
+        }
+
+        @GetMapping("/fake/invalid-request")
+        void invalidRequest() {
+            throw new InvalidRequestException("IDEMPOTENCY_KEY_REQUIRED", "The Idempotency-Key header is required.");
         }
 
         @GetMapping("/fake/conflict")

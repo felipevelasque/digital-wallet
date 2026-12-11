@@ -2,6 +2,8 @@ package com.felipevelasque.wallet.transfer.service;
 
 import com.felipevelasque.wallet.account.repository.AccountRepository;
 import com.felipevelasque.wallet.common.exception.ResourceNotFoundException;
+import com.felipevelasque.wallet.idempotency.service.IdempotencyService;
+import com.felipevelasque.wallet.idempotency.service.IdempotentResult;
 import com.felipevelasque.wallet.ledger.domain.LedgerTransaction;
 import com.felipevelasque.wallet.ledger.domain.LedgerTransactionType;
 import com.felipevelasque.wallet.ledger.service.LedgerService;
@@ -22,16 +24,24 @@ public class TransferService {
     private final UserRepository userRepository;
     private final AccountRepository accountRepository;
     private final LedgerService ledgerService;
+    private final IdempotencyService idempotencyService;
 
-    public TransferService(
-            UserRepository userRepository, AccountRepository accountRepository, LedgerService ledgerService) {
+    public TransferService(UserRepository userRepository, AccountRepository accountRepository,
+            LedgerService ledgerService, IdempotencyService idempotencyService) {
         this.userRepository = userRepository;
         this.accountRepository = accountRepository;
         this.ledgerService = ledgerService;
+        this.idempotencyService = idempotencyService;
     }
 
     @Transactional
-    public TransferResponse transfer(UUID payerUserId, TransferRequest request) {
+    public IdempotentResult<TransferResponse> transfer(UUID payerUserId, String idempotencyKey,
+            TransferRequest request) {
+        return idempotencyService.execute(payerUserId, idempotencyKey, "transfer", request, TransferResponse.class,
+                () -> move(payerUserId, request));
+    }
+
+    private TransferResponse move(UUID payerUserId, TransferRequest request) {
         UUID payeeUserId = findPayee(request.payee())
                 .orElseThrow(() -> new ResourceNotFoundException("PAYEE_NOT_FOUND", "Payee not found."));
         if (payeeUserId.equals(payerUserId)) {
