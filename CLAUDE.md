@@ -38,8 +38,9 @@ Package by feature, layers inside (ADR 3). Root package `com.felipevelasque.wall
 | `auth` | register, login, JWT (`JwtConfig`, `JwtProperties`, `SecurityConfig`, `TokenService`, `LoginService`, `RegistrationService`) |
 | `user` | `User` entity, `Document` value object (CPF/CNPJ), `UserType` (CUSTOMER, MERCHANT) |
 | `account` | `Account` entity (materialized balance), `GET /api/v1/accounts/me` |
-| `ledger` | *(step 6)* `LedgerTransaction`, `LedgerEntry`, `LedgerService`, the only writer of entries and balances |
-| `transfer`, `deposit`, `idempotency` | *(steps 6 to 8)* |
+| `ledger` | `LedgerTransaction`, `LedgerEntry` (`@Immutable`), `LedgerService` (`MANDATORY`, the only writer of entries and balances; its repository is package-private) |
+| `deposit` | `POST /api/v1/deposits` (simulated cash-in from SYSTEM) |
+| `transfer`, `idempotency` | *(steps 7 and 8)* |
 | `common` | `GlobalExceptionHandler`, domain exception base classes, `ClockConfig` |
 
 Sub-packages inside a feature: `controller`, `service`, `domain`, `repository`, `dto`, `config`, created only when needed.
@@ -68,7 +69,7 @@ Sub-packages inside a feature: `controller`, `service`, `domain`, `repository`, 
 - **Time:** inject `java.time.Clock` instead of calling `Instant.now()` in new code.
 - **Every significant technical decision gets an ADR** in `docs/adr/` (Nygard format:
   Context, Decision, Alternatives considered, Consequences) plus a row in `docs/adr/README.md`.
-  ADRs 0001 to 0014 exist. Accepted ADRs are not edited; a new ADR supersedes an old one.
+  ADRs 0001 to 0017 exist. Accepted ADRs are not edited; a new ADR supersedes an old one.
 
 ## Tests
 
@@ -116,8 +117,8 @@ Remote: `github.com/felipevelasque/digital-wallet` (private until Phase 1 is com
 | 3 | Problem Details error handling | Done |
 | 4 | Registration (BCrypt, CPF/CNPJ value object, user + account in one transaction) | Done |
 | 5 | Login with JWT, security config, `GET /api/v1/accounts/me` | Done |
-| 6 | Ledger service + deposit | Next |
-| 7 | Transfer with pessimistic locking | |
+| 6 | Ledger service + deposit | Done |
+| 7 | Transfer with pessimistic locking | Next |
 | 8 | Idempotency (`Idempotency-Key`) | |
 | 9 | Paginated statement | |
 | 10 | Concurrency + reconciliation tests | |
@@ -126,15 +127,6 @@ Remote: `github.com/felipevelasque/digital-wallet` (private until Phase 1 is com
 
 Design notes for the remaining steps (agreed, not yet implemented):
 
-- **Step 6:** JPA entities `LedgerTransaction` and `LedgerEntry` (`@org.hibernate.annotations.Immutable`).
-  Domain methods `Account.credit(amount)` / `Account.debit(amount)`; `debit` throws an
-  `InsufficientBalanceException` (`BusinessRuleException`, code `INSUFFICIENT_BALANCE`) for USER
-  accounts. `LedgerService` is the only writer of entries and balances; it should require an
-  existing transaction (`Propagation.MANDATORY`) and keep its repositories package-private.
-  `POST /api/v1/deposits` `{amount, description}` → 201, amount positive with at most 2 decimals
-  and a sensible maximum. Decide (and record in an ADR) how to avoid the SYSTEM account becoming
-  a lock hot spot: it needs no balance check, so an atomic `UPDATE ... SET balance = balance - :amount`
-  without a pessimistic lock is a candidate.
 - **Step 7:** `POST /api/v1/transfers` `{payee (e-mail or CPF/CNPJ), amount, description}`. Only
   CUSTOMER may send (403 for MERCHANT, e.g. `@PreAuthorize("hasRole('CUSTOMER')")` with
   `@EnableMethodSecurity`). Self-transfer → 422, unknown payee → 404. Lock both accounts with

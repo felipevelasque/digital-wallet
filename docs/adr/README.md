@@ -23,3 +23,6 @@ supersedes the old one, instead of an edit.
 | [0012](0012-document-value-object.md) | CPF/CNPJ as a domain value object | Accepted |
 | [0013](0013-stateless-jwt-authentication.md) | Stateless authentication with JWT (HS256) | Accepted |
 | [0014](0014-secrets-from-environment.md) | Secrets come from the environment and fail fast | Accepted |
+| [0015](0015-ledger-service-single-writer.md) | The ledger service is the single writer of entries and balances | Accepted |
+| [0016](0016-system-account-atomic-update.md) | Atomic update for the SYSTEM account balance | Accepted |
+| [0017](0017-simulated-deposits.md) | Simulated deposits with a per-operation limit | Accepted |
