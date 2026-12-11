@@ -1,0 +1,144 @@
+package com.felipevelasque.wallet.common.error;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.felipevelasque.wallet.common.exception.BusinessRuleException;
+import com.felipevelasque.wallet.common.exception.ConflictException;
+import com.felipevelasque.wallet.common.exception.ResourceNotFoundException;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Positive;
+import java.math.BigDecimal;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.assertj.MockMvcTester;
+import org.springframework.test.web.servlet.assertj.MvcTestResult;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * Tests the error format through a fake controller that only throws errors.
+ *
+ * <p>{@code @WebMvcTest} starts only the web layer (controllers, advice, JSON): no database,
+ * no Docker. That makes it fast and focused on what we are testing.
+ */
+@WebMvcTest
+@Import(GlobalExceptionHandlerTest.FakeController.class)
+class GlobalExceptionHandlerTest {
+
+    @Autowired
+    private MockMvcTester mvc;
+
+    @Test
+    void notFoundBecomes404() {
+        MvcTestResult result = mvc.get().uri("/fake/not-found").exchange();
+
+        assertThat(result).hasStatus(HttpStatus.NOT_FOUND).hasContentType(MediaType.APPLICATION_PROBLEM_JSON);
+        assertThat(result).bodyJson().extractingPath("$.code").isEqualTo("USER_NOT_FOUND");
+        assertThat(result).bodyJson().extractingPath("$.detail").isEqualTo("User not found.");
+        assertThat(result).bodyJson().extractingPath("$.instance").isEqualTo("/fake/not-found");
+        assertThat(result).bodyJson().extractingPath("$.timestamp").isNotNull();
+    }
+
+    @Test
+    void conflictBecomes409() {
+        MvcTestResult result = mvc.get().uri("/fake/conflict").exchange();
+
+        assertThat(result).hasStatus(HttpStatus.CONFLICT);
+        assertThat(result).bodyJson().extractingPath("$.code").isEqualTo("EMAIL_ALREADY_REGISTERED");
+    }
+
+    @Test
+    void businessRuleBecomes422() {
+        MvcTestResult result = mvc.get().uri("/fake/business-rule").exchange();
+
+        assertThat(result).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(result).bodyJson().extractingPath("$.code").isEqualTo("INSUFFICIENT_BALANCE");
+    }
+
+    @Test
+    void invalidFieldsBecome400WithOneErrorPerField() {
+        MvcTestResult result = mvc.post().uri("/fake/validation")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"name": "", "amount": -5}
+                        """)
+                .exchange();
+
+        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST).hasContentType(MediaType.APPLICATION_PROBLEM_JSON);
+        assertThat(result).bodyJson().extractingPath("$.code").isEqualTo("VALIDATION_ERROR");
+        assertThat(result).bodyJson().extractingPath("$.errors.length()").isEqualTo(2);
+        assertThat(result).bodyJson().extractingPath("$.errors[?(@.field == 'name')].message")
+                .asArray().containsExactly("must not be blank");
+        assertThat(result).bodyJson().extractingPath("$.errors[?(@.field == 'amount')].message")
+                .asArray().containsExactly("must be greater than 0");
+    }
+
+    @Test
+    void malformedJsonBecomes400() {
+        MvcTestResult result = mvc.post().uri("/fake/validation")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{ not json")
+                .exchange();
+
+        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST).hasContentType(MediaType.APPLICATION_PROBLEM_JSON);
+        assertThat(result).bodyJson().extractingPath("$.code").isEqualTo("BAD_REQUEST");
+    }
+
+    @Test
+    void wrongHttpMethodBecomes405() {
+        MvcTestResult result = mvc.delete().uri("/fake/not-found").exchange();
+
+        assertThat(result).hasStatus(HttpStatus.METHOD_NOT_ALLOWED);
+        assertThat(result).bodyJson().extractingPath("$.code").isEqualTo("METHOD_NOT_ALLOWED");
+    }
+
+    @Test
+    void unexpectedErrorBecomes500WithoutLeakingDetails() {
+        MvcTestResult result = mvc.get().uri("/fake/unexpected").exchange();
+
+        assertThat(result).hasStatus(HttpStatus.INTERNAL_SERVER_ERROR);
+        assertThat(result).bodyJson().extractingPath("$.code").isEqualTo("INTERNAL_ERROR");
+        assertThat(result).bodyJson().extractingPath("$.detail").isEqualTo("An unexpected error occurred.");
+        assertThat(result).bodyText().doesNotContain("db-password");
+    }
+
+    // ----- fake controller used only by this test -----
+
+    record FakeRequest(@NotBlank String name, @Positive BigDecimal amount) {
+    }
+
+    @RestController
+    static class FakeController {
+
+        @GetMapping("/fake/not-found")
+        void notFound() {
+            throw new ResourceNotFoundException("USER_NOT_FOUND", "User not found.");
+        }
+
+        @GetMapping("/fake/conflict")
+        void conflict() {
+            throw new ConflictException("EMAIL_ALREADY_REGISTERED", "E-mail already registered.");
+        }
+
+        @GetMapping("/fake/business-rule")
+        void businessRule() {
+            throw new BusinessRuleException("INSUFFICIENT_BALANCE", "Insufficient balance.");
+        }
+
+        @PostMapping("/fake/validation")
+        void validation(@Valid @RequestBody FakeRequest request) {
+        }
+
+        @GetMapping("/fake/unexpected")
+        void unexpected() {
+            throw new IllegalStateException("connection failed: db-password=123");
+        }
+    }
+}

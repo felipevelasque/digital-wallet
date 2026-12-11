@@ -9,6 +9,13 @@ spring:
     username: ${DB_USER:wallet}
     password: ${DB_PASSWORD:wallet}
 
+  # The API speaks English regardless of the machine's or the client's language.
+  # Without this, validation messages would follow the OS locale (Portuguese on a
+  # Brazilian Mac, English in CI) and tests would behave differently on each machine.
+  web:
+    locale: en
+    locale-resolver: fixed
+
   jpa:
     # Flyway owns the schema. Hibernate only validates that the entities match
     # the database; if they don't, the application refuses to start.
