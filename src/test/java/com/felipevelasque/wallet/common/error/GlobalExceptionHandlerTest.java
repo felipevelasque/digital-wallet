@@ -27,8 +27,11 @@ import org.springframework.web.bind.annotation.RestController;
  *
  * <p>{@code @WebMvcTest} starts only the web layer (controllers, advice, JSON): no database,
  * no Docker. That makes it fast and focused on what we are testing.
+ *
+ * <p>{@code controllers = FakeController.class} limits the slice to the fake controller;
+ * without it, every real controller would load and ask for services this slice doesn't create.
  */
-@WebMvcTest
+@WebMvcTest(controllers = GlobalExceptionHandlerTest.FakeController.class)
 @Import(GlobalExceptionHandlerTest.FakeController.class)
 class GlobalExceptionHandlerTest {
 
