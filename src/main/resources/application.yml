@@ -1,0 +1,25 @@
+spring:
+  application:
+    name: digital-wallet
+
+  # Database connection. Values come from environment variables;
+  # the value after ":" is the default for running locally with docker-compose.
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/wallet}
+    username: ${DB_USER:wallet}
+    password: ${DB_PASSWORD:wallet}
+
+  jpa:
+    # Flyway owns the schema. Hibernate only validates that the entities match
+    # the database; if they don't, the application refuses to start.
+    hibernate:
+      ddl-auto: validate
+    # Disables "Open Session in View": the database connection stays open only
+    # inside services, not for the whole HTTP response.
+    open-in-view: false
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health

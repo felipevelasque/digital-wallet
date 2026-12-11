@@ -1,0 +1,17 @@
+# Maven build output (regenerated on every build)
+target/
+
+# IDE settings (machine-specific, not part of the project)
+.idea/
+*.iml
+.vscode/
+.classpath
+.project
+.settings/
+
+# Operating system
+.DS_Store
+
+# Logs and local environment variables (may contain secrets)
+*.log
+.env
