@@ -68,4 +68,44 @@ class LedgerTransactionTest {
         assertThat(LedgerTransaction.deposit(ACCOUNT, BigDecimal.TEN, "   ", NOW).getDescription()).isNull();
         assertThat(LedgerTransaction.deposit(ACCOUNT, BigDecimal.TEN, " pix ", NOW).getDescription()).isEqualTo("pix");
     }
+
+    @Test
+    void transferDebitsThePayerAndCreditsThePayee() {
+        UUID payer = UUID.randomUUID();
+        UUID payee = UUID.randomUUID();
+
+        LedgerTransaction transfer = LedgerTransaction.transfer(payer, payee, new BigDecimal("7.30"), "lunch", NOW);
+
+        assertThat(transfer.getType()).isEqualTo(LedgerTransactionType.TRANSFER);
+        assertThat(transfer.getEntries())
+                .extracting(LedgerEntry::getAccountId, LedgerEntry::getDirection, LedgerEntry::getAmount)
+                .containsExactly(
+                        tuple(payer, EntryDirection.DEBIT, new BigDecimal("7.30")),
+                        tuple(payee, EntryDirection.CREDIT, new BigDecimal("7.30")));
+    }
+
+    @Test
+    void transferNeverTouchesTheSystemAccount() {
+        assertThatThrownBy(() -> LedgerTransaction.transfer(Account.SYSTEM_ACCOUNT_ID, ACCOUNT, BigDecimal.TEN, null, NOW))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> LedgerTransaction.transfer(ACCOUNT, Account.SYSTEM_ACCOUNT_ID, BigDecimal.TEN, null, NOW))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void transferToTheSameAccountIsRejected() {
+        assertThatThrownBy(() -> LedgerTransaction.transfer(ACCOUNT, ACCOUNT, BigDecimal.TEN, null, NOW))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void involvesOnlyItsTwoAccounts() {
+        UUID payer = UUID.randomUUID();
+        UUID payee = UUID.randomUUID();
+        LedgerTransaction transfer = LedgerTransaction.transfer(payer, payee, BigDecimal.ONE, null, NOW);
+
+        assertThat(transfer.involves(payer)).isTrue();
+        assertThat(transfer.involves(payee)).isTrue();
+        assertThat(transfer.involves(UUID.randomUUID())).isFalse();
+    }
 }

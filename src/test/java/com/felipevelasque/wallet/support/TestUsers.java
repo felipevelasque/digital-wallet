@@ -27,7 +27,12 @@ public final class TestUsers {
     }
 
     public static TestUser customer(MockMvcTester mvc) {
-        return registerAndLogin(mvc, TestDocuments.randomCpf(), "CUSTOMER");
+        return customer(mvc, TestDocuments.randomCpf());
+    }
+
+    /** A customer with a known CPF, for tests that look users up by document. */
+    public static TestUser customer(MockMvcTester mvc, String cpf) {
+        return registerAndLogin(mvc, cpf, "CUSTOMER");
     }
 
     public static TestUser merchant(MockMvcTester mvc) {

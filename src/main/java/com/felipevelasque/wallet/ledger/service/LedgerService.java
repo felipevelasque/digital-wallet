@@ -6,6 +6,7 @@ import com.felipevelasque.wallet.common.exception.ResourceNotFoundException;
 import com.felipevelasque.wallet.ledger.domain.LedgerTransaction;
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -49,8 +50,7 @@ public class LedgerService {
      * @param accountId the account to credit; must not be loaded in the current persistence context
      */
     public LedgerTransaction deposit(UUID accountId, BigDecimal amount, String description) {
-        Account account = accountRepository.findByIdForUpdate(accountId)
-                .orElseThrow(() -> new ResourceNotFoundException("ACCOUNT_NOT_FOUND", "Account not found."));
+        Account account = lock(accountId);
 
         LedgerTransaction transaction = LedgerTransaction.deposit(account.getId(), amount, description, clock.instant());
         account.credit(transaction.getAmount());
@@ -62,5 +62,46 @@ public class LedgerService {
             throw new IllegalStateException("SYSTEM account not found.");
         }
         return transaction;
+    }
+
+    /**
+     * Money moving between two user accounts.
+     *
+     * <ol>
+     *   <li>Build the ledger transaction first: invalid input fails before any lock is taken.</li>
+     *   <li>Lock both accounts <b>in ascending id order</b>, whatever the direction of the transfer.
+     *       If A→B locked A then B while B→A locked B then A, each could hold one lock and wait
+     *       for the other forever (deadlock). With one global order, that cycle cannot form.</li>
+     *   <li>Debit the payer (the domain refuses an insufficient balance) and credit the payee.</li>
+     *   <li>Save the ledger transaction and its two entries.</li>
+     * </ol>
+     *
+     * <p>Both accounts must not be loaded in the current persistence context (see {@link #deposit}).
+     */
+    public LedgerTransaction transfer(UUID sourceAccountId, UUID destinationAccountId, BigDecimal amount,
+            String description) {
+        LedgerTransaction transaction =
+                LedgerTransaction.transfer(sourceAccountId, destinationAccountId, amount, description, clock.instant());
+
+        boolean sourceFirst = sourceAccountId.compareTo(destinationAccountId) < 0;
+        Account first = lock(sourceFirst ? sourceAccountId : destinationAccountId);
+        Account second = lock(sourceFirst ? destinationAccountId : sourceAccountId);
+        Account source = sourceFirst ? first : second;
+        Account destination = sourceFirst ? second : first;
+
+        source.debit(transaction.getAmount());
+        destination.credit(transaction.getAmount());
+        return transactionRepository.save(transaction);
+    }
+
+    /** Read-only lookup; may run in a read-only transaction of its own. */
+    @Transactional(readOnly = true)
+    public Optional<LedgerTransaction> findTransaction(UUID id) {
+        return transactionRepository.findById(id);
+    }
+
+    private Account lock(UUID accountId) {
+        return accountRepository.findByIdForUpdate(accountId)
+                .orElseThrow(() -> new ResourceNotFoundException("ACCOUNT_NOT_FOUND", "Account not found."));
     }
 }

@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -75,6 +76,21 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(
                 HttpStatus.FORBIDDEN, "You are not allowed to perform this operation.");
         return withExtras(problem, "FORBIDDEN");
+    }
+
+    /**
+     * Could not lock an account in time (lock timeout) or the database broke a deadlock.
+     * Nothing was written (the transaction rolled back), so the client can safely try again.
+     * 503 + {@code Retry-After}: a temporary condition on our side, not a client error.
+     */
+    @ExceptionHandler(PessimisticLockingFailureException.class)
+    ResponseEntity<ProblemDetail> handleLockFailure(PessimisticLockingFailureException ex) {
+        log.warn("Lock not acquired: {}", ex.getMessage());
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.SERVICE_UNAVAILABLE, "The account is busy. Please try again.");
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .header(HttpHeaders.RETRY_AFTER, "1")
+                .body(withExtras(problem, "ACCOUNT_BUSY"));
     }
 
     /** Last resort: log the full error for us, return a generic message to the client. */

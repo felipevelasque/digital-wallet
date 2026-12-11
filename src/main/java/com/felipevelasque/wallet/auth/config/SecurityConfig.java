@@ -5,6 +5,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -27,9 +28,12 @@ import org.springframework.web.servlet.HandlerExceptionResolver;
  *       requires a valid token.</li>
  *   <li><b>Errors in Problem Details:</b> 401/403 are handed to the same
  *       {@code GlobalExceptionHandler} as every other error, so the format is identical.</li>
+ *   <li><b>Roles per operation:</b> {@code @EnableMethodSecurity} turns on {@code @PreAuthorize}, so
+ *       a rule such as "only customers send money" sits next to the endpoint it protects.</li>
  * </ul>
  */
 @Configuration
+@EnableMethodSecurity
 public class SecurityConfig {
 
     @Bean

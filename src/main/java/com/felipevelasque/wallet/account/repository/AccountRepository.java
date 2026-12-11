@@ -2,6 +2,7 @@ package com.felipevelasque.wallet.account.repository;
 
 import com.felipevelasque.wallet.account.domain.Account;
 import jakarta.persistence.LockModeType;
+import jakarta.persistence.QueryHint;
 import java.math.BigDecimal;
 import java.util.Optional;
 import java.util.UUID;
@@ -9,9 +10,18 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.query.Param;
 
 public interface AccountRepository extends JpaRepository<Account, UUID> {
+
+    /**
+     * How long to wait for another transaction's lock on an account before giving up (ADR 18).
+     * Without it, a stuck transaction would make every request on that account wait forever,
+     * holding a connection from the pool. Hibernate applies it on PostgreSQL through the
+     * connection's {@code lock_timeout}, only for this query.
+     */
+    String LOCK_TIMEOUT_MILLIS = "3000";
 
     Optional<Account> findByUserId(UUID userId);
 
@@ -25,9 +35,10 @@ public interface AccountRepository extends JpaRepository<Account, UUID> {
 
     /**
      * {@code SELECT ... FOR UPDATE}: other transactions that want to change this account wait
-     * until we commit. Prevents lost updates on the balance.
+     * until we commit, or for at most {@link #LOCK_TIMEOUT_MILLIS}. Prevents lost updates on the balance.
      */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = LOCK_TIMEOUT_MILLIS))
     @Query("select a from Account a where a.id = :id")
     Optional<Account> findByIdForUpdate(@Param("id") UUID id);
 

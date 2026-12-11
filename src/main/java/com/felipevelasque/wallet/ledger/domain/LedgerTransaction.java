@@ -89,6 +89,21 @@ public class LedgerTransaction {
                 amount, description, createdAt);
     }
 
+    /** Money moving between two users: debits the payer's account and credits the payee's. */
+    public static LedgerTransaction transfer(UUID sourceAccountId, UUID destinationAccountId, BigDecimal amount,
+            String description, Instant createdAt) {
+        if (Account.SYSTEM_ACCOUNT_ID.equals(sourceAccountId) || Account.SYSTEM_ACCOUNT_ID.equals(destinationAccountId)) {
+            throw new IllegalArgumentException("A transfer happens between user accounts only.");
+        }
+        return new LedgerTransaction(LedgerTransactionType.TRANSFER, sourceAccountId, destinationAccountId,
+                amount, description, createdAt);
+    }
+
+    /** Whether the account is one of the two sides (used to decide who may see it). */
+    public boolean involves(UUID accountId) {
+        return sourceAccountId.equals(accountId) || destinationAccountId.equals(accountId);
+    }
+
     /**
      * Positive, with at most 2 decimal places, stored with exactly 2 ({@code 10} becomes {@code 10.00}).
      * The API already validates this; repeating it here protects the ledger from any other caller.
