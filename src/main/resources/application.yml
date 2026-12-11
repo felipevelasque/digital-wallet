@@ -2,6 +2,11 @@ spring:
   application:
     name: digital-wallet
 
+  # Loads local secrets from a git-ignored .env file, if it exists (see .env.example).
+  # In production, the same names come from real environment variables.
+  config:
+    import: optional:file:.env[.properties]
+
   # Database connection. Values come from environment variables;
   # the value after ":" is the default for running locally with docker-compose.
   datasource:
@@ -24,6 +29,14 @@ spring:
     # Disables "Open Session in View": the database connection stays open only
     # inside services, not for the whole HTTP response.
     open-in-view: false
+
+app:
+  security:
+    jwt:
+      # No default on purpose: without JWT_SECRET the application does not start.
+      secret: ${JWT_SECRET:}
+      expiration: 1h
+      issuer: digital-wallet
 
 management:
   endpoints:

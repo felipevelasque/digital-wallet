@@ -11,6 +11,7 @@ import jakarta.validation.constraints.Positive;
 import java.math.BigDecimal;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
@@ -30,8 +31,11 @@ import org.springframework.web.bind.annotation.RestController;
  *
  * <p>{@code controllers = FakeController.class} limits the slice to the fake controller;
  * without it, every real controller would load and ask for services this slice doesn't create.
+ * {@code addFilters = false} turns off the security filters: this test is about the error
+ * format, not about authentication (which has its own tests).
  */
 @WebMvcTest(controllers = GlobalExceptionHandlerTest.FakeController.class)
+@AutoConfigureMockMvc(addFilters = false)
 @Import(GlobalExceptionHandlerTest.FakeController.class)
 class GlobalExceptionHandlerTest {
 

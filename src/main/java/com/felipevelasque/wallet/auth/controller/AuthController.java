@@ -1,7 +1,10 @@
 package com.felipevelasque.wallet.auth.controller;
 
+import com.felipevelasque.wallet.auth.dto.LoginRequest;
 import com.felipevelasque.wallet.auth.dto.RegisterRequest;
 import com.felipevelasque.wallet.auth.dto.RegisterResponse;
+import com.felipevelasque.wallet.auth.dto.TokenResponse;
+import com.felipevelasque.wallet.auth.service.LoginService;
 import com.felipevelasque.wallet.auth.service.RegistrationService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -20,14 +23,21 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController {
 
     private final RegistrationService registrationService;
+    private final LoginService loginService;
 
-    public AuthController(RegistrationService registrationService) {
+    public AuthController(RegistrationService registrationService, LoginService loginService) {
         this.registrationService = registrationService;
+        this.loginService = loginService;
     }
 
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
     public RegisterResponse register(@Valid @RequestBody RegisterRequest request) {
         return registrationService.register(request);
+    }
+
+    @PostMapping("/login")
+    public TokenResponse login(@Valid @RequestBody LoginRequest request) {
+        return loginService.login(request);
     }
 }

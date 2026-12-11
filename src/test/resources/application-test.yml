@@ -1,0 +1,6 @@
+# Settings used only by tests (activated by @ActiveProfiles("test")).
+app:
+  security:
+    jwt:
+      # Fixed key for tests only. It signs nothing outside the test run.
+      secret: dGVzdC1vbmx5LWtleS1kby1ub3QtdXNlLWluLXByb2R1Y3Rpb24tMzJieXRlcw==

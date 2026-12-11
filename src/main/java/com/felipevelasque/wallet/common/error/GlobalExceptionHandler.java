@@ -4,6 +4,7 @@ import com.felipevelasque.wallet.common.exception.BusinessRuleException;
 import com.felipevelasque.wallet.common.exception.ConflictException;
 import com.felipevelasque.wallet.common.exception.DomainException;
 import com.felipevelasque.wallet.common.exception.ResourceNotFoundException;
+import com.felipevelasque.wallet.common.exception.UnauthorizedException;
 import java.time.Instant;
 import java.util.List;
 import org.slf4j.Logger;
@@ -13,6 +14,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -51,6 +54,27 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(BusinessRuleException.class)
     ProblemDetail handleBusinessRule(BusinessRuleException ex) {
         return fromDomainException(HttpStatus.UNPROCESSABLE_CONTENT, ex);
+    }
+
+    @ExceptionHandler(UnauthorizedException.class)
+    ProblemDetail handleUnauthorized(UnauthorizedException ex) {
+        return fromDomainException(HttpStatus.UNAUTHORIZED, ex);
+    }
+
+    /** No token, malformed token, bad signature or expired token (raised by Spring Security). */
+    @ExceptionHandler(AuthenticationException.class)
+    ProblemDetail handleAuthentication(AuthenticationException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.UNAUTHORIZED, "Missing or invalid access token.");
+        return withExtras(problem, "UNAUTHORIZED");
+    }
+
+    /** Valid token, but the role is not allowed to do this (e.g. a merchant sending money). */
+    @ExceptionHandler(AccessDeniedException.class)
+    ProblemDetail handleAccessDenied(AccessDeniedException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.FORBIDDEN, "You are not allowed to perform this operation.");
+        return withExtras(problem, "FORBIDDEN");
     }
 
     /** Last resort: log the full error for us, return a generic message to the client. */

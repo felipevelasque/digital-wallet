@@ -48,11 +48,15 @@
             <groupId>org.flywaydb</groupId>
             <artifactId>flyway-database-postgresql</artifactId>
         </dependency>
-        <!-- Password hashing (BCrypt). Only the crypto module for now;
-             the full Spring Security comes with login (step 5). -->
+        <!-- Spring Security (authentication, authorization, BCrypt) -->
         <dependency>
-            <groupId>org.springframework.security</groupId>
-            <artifactId>spring-security-crypto</artifactId>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-security</artifactId>
+        </dependency>
+        <!-- Validates incoming JWTs and creates them (Nimbus JOSE + JWT) -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-oauth2-resource-server</artifactId>
         </dependency>
         <!-- Actuator: only /actuator/health is exposed (used by the Docker healthcheck) -->
         <dependency>
