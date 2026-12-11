@@ -26,3 +26,5 @@ supersedes the old one, instead of an edit.
 | [0015](0015-ledger-service-single-writer.md) | The ledger service is the single writer of entries and balances | Accepted |
 | [0016](0016-system-account-atomic-update.md) | Atomic update for the SYSTEM account balance | Accepted |
 | [0017](0017-simulated-deposits.md) | Simulated deposits with a per-operation limit | Accepted |
+| [0018](0018-pessimistic-locking-for-transfers.md) | Pessimistic locking, ordered, with a timeout, for transfers | Accepted |
+| [0019](0019-transfer-api.md) | Transfer API: payee key, roles and visibility | Accepted |

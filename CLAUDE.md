@@ -40,7 +40,8 @@ Package by feature, layers inside (ADR 3). Root package `com.felipevelasque.wall
 | `account` | `Account` entity (materialized balance), `GET /api/v1/accounts/me` |
 | `ledger` | `LedgerTransaction`, `LedgerEntry` (`@Immutable`), `LedgerService` (`MANDATORY`, the only writer of entries and balances; its repository is package-private) |
 | `deposit` | `POST /api/v1/deposits` (simulated cash-in from SYSTEM) |
-| `transfer`, `idempotency` | *(steps 7 and 8)* |
+| `transfer` | `POST /api/v1/transfers` (CUSTOMER only, payee by e-mail or CPF/CNPJ), `GET /api/v1/transfers/{id}` (payer or payee only) |
+| `idempotency` | *(step 8)* |
 | `common` | `GlobalExceptionHandler`, domain exception base classes, `ClockConfig` |
 
 Sub-packages inside a feature: `controller`, `service`, `domain`, `repository`, `dto`, `config`, created only when needed.
@@ -58,6 +59,10 @@ Sub-packages inside a feature: `controller`, `service`, `domain`, `repository`, 
   reject UPDATE/DELETE/TRUNCATE), source of truth. `accounts.balance` is a materialized cache
   updated in the same DB transaction (ADRs 4, 5, 7). Deposits debit the SYSTEM account
   `00000000-0000-0000-0000-000000000001`, which may go negative.
+- **Locking:** accounts are locked with `PESSIMISTIC_WRITE` (3 s timeout) **in ascending id order**,
+  USER accounts first and SYSTEM last (atomic update, no read). Load an account entity only through
+  the ledger's lock; callers pass ids (`findIdByUserId`) to avoid stale entities in the persistence
+  context. Lock timeout or deadlock → `503 ACCOUNT_BUSY` with `Retry-After`.
 - **Schema only via Flyway** (`src/main/resources/db/migration`, `V<n>__description.sql`).
   Never edit an applied migration; add a new one. Hibernate runs with `ddl-auto: validate`.
 - **IDs:** UUID v7 via `@UuidGenerator(style = VERSION_7)` (ADR 10).
@@ -69,7 +74,7 @@ Sub-packages inside a feature: `controller`, `service`, `domain`, `repository`, 
 - **Time:** inject `java.time.Clock` instead of calling `Instant.now()` in new code.
 - **Every significant technical decision gets an ADR** in `docs/adr/` (Nygard format:
   Context, Decision, Alternatives considered, Consequences) plus a row in `docs/adr/README.md`.
-  ADRs 0001 to 0017 exist. Accepted ADRs are not edited; a new ADR supersedes an old one.
+  ADRs 0001 to 0019 exist. Accepted ADRs are not edited; a new ADR supersedes an old one.
 
 ## Tests
 
@@ -118,8 +123,8 @@ Remote: `github.com/felipevelasque/digital-wallet` (private until Phase 1 is com
 | 4 | Registration (BCrypt, CPF/CNPJ value object, user + account in one transaction) | Done |
 | 5 | Login with JWT, security config, `GET /api/v1/accounts/me` | Done |
 | 6 | Ledger service + deposit | Done |
-| 7 | Transfer with pessimistic locking | Next |
-| 8 | Idempotency (`Idempotency-Key`) | |
+| 7 | Transfer with pessimistic locking | Done |
+| 8 | Idempotency (`Idempotency-Key`) | Next |
 | 9 | Paginated statement | |
 | 10 | Concurrency + reconciliation tests | |
 | 11 | OpenAPI, Dockerfile, full Compose, CI, JaCoCo, Dependabot | |
@@ -127,12 +132,6 @@ Remote: `github.com/felipevelasque/digital-wallet` (private until Phase 1 is com
 
 Design notes for the remaining steps (agreed, not yet implemented):
 
-- **Step 7:** `POST /api/v1/transfers` `{payee (e-mail or CPF/CNPJ), amount, description}`. Only
-  CUSTOMER may send (403 for MERCHANT, e.g. `@PreAuthorize("hasRole('CUSTOMER')")` with
-  `@EnableMethodSecurity`). Self-transfer → 422, unknown payee → 404. Lock both accounts with
-  `SELECT ... FOR UPDATE` (`@Lock(PESSIMISTIC_WRITE)`) **in ascending id order** to prevent deadlocks;
-  set a lock timeout. ADR: pessimistic vs optimistic (hot accounts, derived balance). Also
-  `GET /api/v1/transfers/{id}`, visible only to the sender or receiver.
 - **Step 8:** migration `V3` with `idempotency_keys (user_id, key, request_hash, response_status,
   response_body jsonb, created_at, PRIMARY KEY (user_id, key))`. Header required on POST deposits
   and transfers (400 if missing). Insert the key in the **same transaction** as the operation:
