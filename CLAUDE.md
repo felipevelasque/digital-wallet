@@ -41,7 +41,7 @@ Package by feature, layers inside (ADR 3). Root package `com.felipevelasque.wall
 | `ledger` | `LedgerTransaction`, `LedgerEntry` (`@Immutable`), `LedgerService` (`MANDATORY`, the only writer of entries and balances; its repository is package-private) |
 | `deposit` | `POST /api/v1/deposits` (simulated cash-in from SYSTEM) |
 | `transfer` | `POST /api/v1/transfers` (CUSTOMER only, payee by e-mail or CPF/CNPJ), `GET /api/v1/transfers/{id}` (payer or payee only) |
-| `idempotency` | *(step 8)* |
+| `idempotency` | `Idempotency-Key` on money-moving POSTs: `IdempotencyService` (`MANDATORY`, package-private repository), table `idempotency_keys` |
 | `common` | `GlobalExceptionHandler`, domain exception base classes, `ClockConfig` |
 
 Sub-packages inside a feature: `controller`, `service`, `domain`, `repository`, `dto`, `config`, created only when needed.
@@ -63,6 +63,9 @@ Sub-packages inside a feature: `controller`, `service`, `domain`, `repository`, 
   USER accounts first and SYSTEM last (atomic update, no read). Load an account entity only through
   the ledger's lock; callers pass ids (`findIdByUserId`) to avoid stale entities in the persistence
   context. Lock timeout or deadlock → `503 ACCOUNT_BUSY` with `Retry-After`.
+- **Idempotency:** every new money-moving POST takes the `Idempotency-Key` header and runs its work
+  through `IdempotencyService.execute(...)` inside the service's `@Transactional` method, so the key
+  and the operation commit together (ADR 20). Tests send `UUID.randomUUID()` as the key.
 - **Schema only via Flyway** (`src/main/resources/db/migration`, `V<n>__description.sql`).
   Never edit an applied migration; add a new one. Hibernate runs with `ddl-auto: validate`.
 - **IDs:** UUID v7 via `@UuidGenerator(style = VERSION_7)` (ADR 10).
@@ -74,7 +77,7 @@ Sub-packages inside a feature: `controller`, `service`, `domain`, `repository`, 
 - **Time:** inject `java.time.Clock` instead of calling `Instant.now()` in new code.
 - **Every significant technical decision gets an ADR** in `docs/adr/` (Nygard format:
   Context, Decision, Alternatives considered, Consequences) plus a row in `docs/adr/README.md`.
-  ADRs 0001 to 0019 exist. Accepted ADRs are not edited; a new ADR supersedes an old one.
+  ADRs 0001 to 0020 exist. Accepted ADRs are not edited; a new ADR supersedes an old one.
 
 ## Tests
 
@@ -124,19 +127,14 @@ Remote: `github.com/felipevelasque/digital-wallet` (private until Phase 1 is com
 | 5 | Login with JWT, security config, `GET /api/v1/accounts/me` | Done |
 | 6 | Ledger service + deposit | Done |
 | 7 | Transfer with pessimistic locking | Done |
-| 8 | Idempotency (`Idempotency-Key`) | Next |
-| 9 | Paginated statement | |
+| 8 | Idempotency (`Idempotency-Key`) | Done |
+| 9 | Paginated statement | Next |
 | 10 | Concurrency + reconciliation tests | |
 | 11 | OpenAPI, Dockerfile, full Compose, CI, JaCoCo, Dependabot | |
 | 12 | README with "Technical decisions" | |
 
 Design notes for the remaining steps (agreed, not yet implemented):
 
-- **Step 8:** migration `V3` with `idempotency_keys (user_id, key, request_hash, response_status,
-  response_body jsonb, created_at, PRIMARY KEY (user_id, key))`. Header required on POST deposits
-  and transfers (400 if missing). Insert the key in the **same transaction** as the operation:
-  same key + same body hash → replay the stored response; same key + different body → 422.
-  A concurrent duplicate blocks on the unique index until the first commits, then replays. ADR.
 - **Step 9:** `GET /api/v1/accounts/me/statement?page=0&size=20` (max size 100), newest first, from
   `ledger_entries` (index `account_id, created_at DESC, id DESC`). Return a stable page DTO, not
   Spring's `Page` directly.

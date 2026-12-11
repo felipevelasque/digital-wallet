@@ -28,3 +28,4 @@ supersedes the old one, instead of an edit.
 | [0017](0017-simulated-deposits.md) | Simulated deposits with a per-operation limit | Accepted |
 | [0018](0018-pessimistic-locking-for-transfers.md) | Pessimistic locking, ordered, with a timeout, for transfers | Accepted |
 | [0019](0019-transfer-api.md) | Transfer API: payee key, roles and visibility | Accepted |
+| [0020](0020-idempotency-keys.md) | Idempotency keys stored in the same transaction | Accepted |
