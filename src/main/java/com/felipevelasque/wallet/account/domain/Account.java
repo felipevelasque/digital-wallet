@@ -14,18 +14,16 @@ import java.util.UUID;
 import org.hibernate.annotations.UuidGenerator;
 
 /**
- * A wallet account. {@code balance} is the materialized balance (see ADR 5); the ledger
- * is the source of truth. The balance only changes through {@link #credit} and {@link #debit},
- * called by the {@code LedgerService} in the same database transaction as the ledger entries.
+ * {@code balance} is a cache of the ledger (ADR 5). It changes only through {@link #credit} and
+ * {@link #debit}, called by {@code LedgerService} while it holds the row lock.
  *
- * <p>The owner is referenced by id ({@code userId}) instead of a JPA relationship: an account
- * never needs to load its user, and this avoids lazy-loading surprises.
+ * <p>The owner is a plain {@code userId}, not a JPA relationship: an account never needs its user.
  */
 @Entity
 @Table(name = "accounts")
 public class Account {
 
-    /** The SYSTEM account created by migration V1: money entering the wallet comes from here. */
+    /** Created by migration V1. */
     public static final UUID SYSTEM_ACCOUNT_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
 
     @Id
@@ -57,22 +55,15 @@ public class Account {
         this.createdAt = Instant.now();
     }
 
-    /** Every new user account starts empty. Money only enters through the ledger. */
     public static Account openFor(UUID userId) {
         return new Account(Objects.requireNonNull(userId, "userId"));
     }
 
-    /** Money in. The caller must hold a lock on this account (see {@code LedgerService}). */
     public void credit(BigDecimal amount) {
         requirePositive(amount);
         this.balance = this.balance.add(amount);
     }
 
-    /**
-     * Money out. A USER account can never go negative: the domain refuses it here with a clear
-     * error, and the CHECK constraint in the database is the last line of defense (ADR 7).
-     * The caller must hold a lock on this account (see {@code LedgerService}).
-     */
     public void debit(BigDecimal amount) {
         requirePositive(amount);
         if (type == AccountType.USER && balance.compareTo(amount) < 0) {

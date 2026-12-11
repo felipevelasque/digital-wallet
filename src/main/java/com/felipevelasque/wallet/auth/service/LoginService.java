@@ -11,13 +11,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Checks e-mail and password and issues a token.
- *
- * <p>Protection against user enumeration: an attacker must not be able to discover
- * which e-mails are registered. So "unknown e-mail" and "wrong password" return the
- * <em>same</em> error, and take about the <em>same time</em>: when the user does not exist,
- * we still run a BCrypt comparison against a dummy hash. Otherwise the fast "not found"
- * response would give the answer away.
+ * Against user enumeration, "unknown e-mail" and "wrong password" return the same error and take
+ * about the same time: an unknown e-mail is still checked against a dummy BCrypt hash, or the
+ * faster answer would reveal it.
  */
 @Service
 public class LoginService {

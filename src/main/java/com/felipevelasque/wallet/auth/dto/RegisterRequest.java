@@ -7,13 +7,8 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 /**
- * Body of {@code POST /api/v1/auth/register}.
- *
- * <p>Bean Validation checks the shape of the input (present, size, e-mail format).
- * The CPF/CNPJ check digits and "customer needs CPF" are business rules and live in the
- * domain ({@code Document}, {@code User}).
- *
- * <p>{@code password} max is 72 because BCrypt only uses the first 72 bytes.
+ * Only the shape is checked here; check digits and "customer needs a CPF" live in the domain.
+ * {@code password} is capped at 72 because BCrypt ignores anything after 72 bytes.
  */
 public record RegisterRequest(
         @NotBlank @Size(max = 150) String name,

@@ -8,9 +8,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/**
- * Smoke test: proves the whole application starts and can talk to a real PostgreSQL.
- */
 @IntegrationTest
 class WalletApplicationTests {
 

@@ -21,7 +21,6 @@ import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
-/** Login and protected routes, end to end. */
 @IntegrationTest
 class AuthenticationIntegrationTest {
 
@@ -88,7 +87,6 @@ class AuthenticationIntegrationTest {
     @Test
     void tamperedTokenIsRejected() {
         TestUser user = TestUsers.customer(mvc);
-        // Change one character of the signature: the content no longer matches.
         String token = user.accessToken();
         char last = token.charAt(token.length() - 1);
         String tampered = token.substring(0, token.length() - 1) + (last == 'A' ? 'B' : 'A');

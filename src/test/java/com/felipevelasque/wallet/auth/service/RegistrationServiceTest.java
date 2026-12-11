@@ -28,10 +28,6 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.util.ReflectionTestUtils;
 
-/**
- * Unit test with Mockito: the repositories and the encoder are fakes, so we test only the
- * service's own logic (order of steps, error translation), without a database.
- */
 @ExtendWith(MockitoExtension.class)
 class RegistrationServiceTest {
 
@@ -92,8 +88,7 @@ class RegistrationServiceTest {
 
     @Test
     void translatesUniqueViolationFromConcurrentRequest() {
-        // Simulates the race: the existence check passed, but another request inserted
-        // the same e-mail first, so the database UNIQUE constraint fired.
+        // The race: the exists check passed, but another request inserted the same e-mail first.
         var cause = new ConstraintViolationException("duplicate", new SQLException(), "uk_users_email");
         when(passwordEncoder.encode(any())).thenReturn("{bcrypt}hashed");
         when(userRepository.saveAndFlush(any())).thenThrow(new DataIntegrityViolationException("duplicate", cause));
@@ -105,7 +100,6 @@ class RegistrationServiceTest {
         verify(accountRepository, never()).save(any());
     }
 
-    /** In production the database generates the id; in a unit test we set it ourselves. */
     private static <T> T withId(T entity) {
         ReflectionTestUtils.setField(entity, "id", UUID.randomUUID());
         return entity;

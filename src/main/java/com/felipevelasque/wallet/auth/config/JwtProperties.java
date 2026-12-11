@@ -10,15 +10,10 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
 /**
- * JWT settings, bound from {@code app.security.jwt.*} in application.yml.
+ * A missing or short secret stops the application at startup instead of running with a weak key
+ * (ADR 14).
  *
- * <p>The secret is never hard-coded: it comes from the {@code JWT_SECRET} environment
- * variable. If it is missing or too short, the application refuses to start (fail fast)
- * instead of running with a weak key.
- *
- * @param secret     Base64-encoded HMAC key, at least 256 bits (32 bytes) as required by HS256
- * @param expiration how long a token is valid
- * @param issuer     who issued the token; tokens from any other issuer are rejected
+ * @param secret Base64-encoded HMAC key, at least 256 bits as HS256 requires
  */
 @Validated
 @ConfigurationProperties("app.security.jwt")

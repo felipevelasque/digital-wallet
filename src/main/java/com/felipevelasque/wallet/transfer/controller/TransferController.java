@@ -28,10 +28,6 @@ public class TransferController {
         this.transferService = transferService;
     }
 
-    /**
-     * Only customers send money; merchants only receive (403 otherwise). The payer comes from
-     * the token. Returns 201 with a {@code Location} header pointing to the new transfer.
-     */
     @PostMapping
     @PreAuthorize("hasRole('CUSTOMER')")
     public ResponseEntity<TransferResponse> transfer(

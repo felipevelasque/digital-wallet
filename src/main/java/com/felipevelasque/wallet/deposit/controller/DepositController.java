@@ -24,7 +24,6 @@ public class DepositController {
         this.depositService = depositService;
     }
 
-    /** Deposits into the authenticated user's own account: the account comes from the token. */
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public DepositResponse deposit(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody DepositRequest request) {

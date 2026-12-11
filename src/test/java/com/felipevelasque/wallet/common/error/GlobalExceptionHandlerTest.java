@@ -23,17 +23,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * Tests the error format through a fake controller that only throws errors.
- *
- * <p>{@code @WebMvcTest} starts only the web layer (controllers, advice, JSON): no database,
- * no Docker. That makes it fast and focused on what we are testing.
- *
- * <p>{@code controllers = FakeController.class} limits the slice to the fake controller;
- * without it, every real controller would load and ask for services this slice doesn't create.
- * {@code addFilters = false} turns off the security filters: this test is about the error
- * format, not about authentication (which has its own tests).
- */
+/** Security filters are off: this test is about the error format; authentication has its own tests. */
 @WebMvcTest(controllers = GlobalExceptionHandlerTest.FakeController.class)
 @AutoConfigureMockMvc(addFilters = false)
 @Import(GlobalExceptionHandlerTest.FakeController.class)

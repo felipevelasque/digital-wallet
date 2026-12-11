@@ -14,10 +14,6 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * Registers a user and opens their account, atomically: there is never a user without
- * an account, or an account without a user.
- */
 @Service
 public class RegistrationService {
 
@@ -25,7 +21,6 @@ public class RegistrationService {
     private final AccountRepository accountRepository;
     private final PasswordEncoder passwordEncoder;
 
-    // Constructor injection: dependencies are explicit, final, and easy to pass in unit tests.
     public RegistrationService(
             UserRepository userRepository, AccountRepository accountRepository, PasswordEncoder passwordEncoder) {
         this.userRepository = userRepository;
@@ -38,7 +33,6 @@ public class RegistrationService {
         Document document = Document.of(request.document());
         String email = User.normalizeEmail(request.email());
 
-        // Fast, friendly check for the common case...
         if (userRepository.existsByEmail(email)) {
             throw emailAlreadyRegistered();
         }
@@ -56,9 +50,8 @@ public class RegistrationService {
     }
 
     /**
-     * ...but two identical requests can pass the check above at the same time ("check-then-act"
-     * race). The UNIQUE constraints in the database are the real guarantee; here we translate
-     * their violation into the same 409 response.
+     * Two concurrent requests can both pass the {@code exists} checks (check-then-act race). The
+     * UNIQUE constraints are the real guarantee; their violation becomes the same 409.
      */
     private User saveUser(User user) {
         try {

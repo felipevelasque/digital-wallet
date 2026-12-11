@@ -2,38 +2,31 @@ spring:
   application:
     name: digital-wallet
 
-  # Loads local secrets from a git-ignored .env file, if it exists (see .env.example).
-  # In production, the same names come from real environment variables.
+  # Local secrets from a git-ignored .env; in production, real environment variables.
   config:
     import: optional:file:.env[.properties]
 
-  # Database connection. Values come from environment variables;
-  # the value after ":" is the default for running locally with docker-compose.
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/wallet}
     username: ${DB_USER:wallet}
     password: ${DB_PASSWORD:wallet}
 
-  # The API speaks English regardless of the machine's or the client's language.
-  # Without this, validation messages would follow the OS locale (Portuguese on a
-  # Brazilian Mac, English in CI) and tests would behave differently on each machine.
+  # Fixed locale: otherwise validation messages follow the OS (Portuguese here, English in CI).
   web:
     locale: en
     locale-resolver: fixed
 
   jpa:
-    # Flyway owns the schema. Hibernate only validates that the entities match
-    # the database; if they don't, the application refuses to start.
+    # Flyway owns the schema; Hibernate only checks the entities match it.
     hibernate:
       ddl-auto: validate
-    # Disables "Open Session in View": the database connection stays open only
-    # inside services, not for the whole HTTP response.
+    # No lazy loading outside services, and no connection held during the HTTP response.
     open-in-view: false
 
 app:
   security:
     jwt:
-      # No default on purpose: without JWT_SECRET the application does not start.
+      # No default on purpose: without JWT_SECRET the application does not start (ADR 14).
       secret: ${JWT_SECRET:}
       expiration: 1h
       issuer: digital-wallet

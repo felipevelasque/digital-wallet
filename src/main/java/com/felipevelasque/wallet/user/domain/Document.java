@@ -3,16 +3,12 @@ package com.felipevelasque.wallet.user.domain;
 import java.util.Objects;
 
 /**
- * A Brazilian tax id: CPF (people) or CNPJ (businesses).
+ * CPF or CNPJ that cannot exist with wrong check digits (ADR 12).
  *
- * <p>A value object: immutable, compared by value, and impossible to create in an invalid
- * state. If you hold a {@code Document}, its check digits are correct.
+ * <p>Supports the alphanumeric CNPJ introduced by the Receita Federal in July 2026 (letters in
+ * the first 12 positions, numeric check digits); numeric CNPJs are a special case of it.
  *
- * <p>Supports the alphanumeric CNPJ introduced by the Receita Federal in July 2026
- * (letters in the first 12 positions, numeric check digits). Numeric CNPJs are a special
- * case of the same algorithm.
- *
- * @param value digits only (CPF) or uppercase letters and digits (CNPJ), no punctuation
+ * @param value no punctuation; CNPJ letters in uppercase
  */
 public record Document(String value) {
 
@@ -45,10 +41,7 @@ public record Document(String value) {
         return value.length() == CNPJ_LENGTH;
     }
 
-    /**
-     * Never print a full CPF: it is personal data (LGPD) and logs end up in many places.
-     * A CNPJ identifies a company and is public, so it is shown formatted.
-     */
+    /** A full CPF is personal data (LGPD) and logs travel far; a CNPJ is public. */
     @Override
     public String toString() {
         if (isCpf()) {
@@ -57,8 +50,6 @@ public record Document(String value) {
         return value.substring(0, 2) + "." + value.substring(2, 5) + "." + value.substring(5, 8)
                 + "/" + value.substring(8, 12) + "-" + value.substring(12);
     }
-
-    // ----- check digit algorithms (modulo 11) -----
 
     private static boolean isValidCpf(String value) {
         if (!value.matches("\\d{11}") || allSameCharacter(value)) {

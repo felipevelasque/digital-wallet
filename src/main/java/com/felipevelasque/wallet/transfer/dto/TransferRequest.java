@@ -8,13 +8,7 @@ import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 
-/**
- * Body of {@code POST /api/v1/transfers}.
- *
- * <p>{@code payee}: who receives, identified like a Pix key: an e-mail or a CPF/CNPJ
- * (with or without punctuation). {@code amount}: positive, cents at most,
- * at most {@value #MAX_AMOUNT} per transfer.
- */
+/** {@code payee} works like a Pix key: an e-mail or a CPF/CNPJ, with or without punctuation. */
 public record TransferRequest(
         @NotBlank @Size(max = 255) String payee,
         @NotNull @Positive @Digits(integer = 17, fraction = 2) @DecimalMax(MAX_AMOUNT) BigDecimal amount,

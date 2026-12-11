@@ -23,7 +23,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
-/** {@code POST /api/v1/deposits}, end to end, checking the ledger rows in the database. */
 @IntegrationTest
 class DepositIntegrationTest {
 

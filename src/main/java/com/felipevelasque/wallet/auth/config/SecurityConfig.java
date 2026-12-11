@@ -17,20 +17,9 @@ import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 
 /**
- * Who can access what.
- *
- * <ul>
- *   <li><b>Stateless:</b> no HTTP session. Every request proves who it is with a JWT in
- *       {@code Authorization: Bearer ...}.</li>
- *   <li><b>CSRF disabled:</b> CSRF attacks abuse cookies the browser sends automatically.
- *       This API does not use cookies, so there is nothing to forge.</li>
- *   <li><b>Deny by default:</b> only the routes listed as public are open; everything else
- *       requires a valid token.</li>
- *   <li><b>Errors in Problem Details:</b> 401/403 are handed to the same
- *       {@code GlobalExceptionHandler} as every other error, so the format is identical.</li>
- *   <li><b>Roles per operation:</b> {@code @EnableMethodSecurity} turns on {@code @PreAuthorize}, so
- *       a rule such as "only customers send money" sits next to the endpoint it protects.</li>
- * </ul>
+ * Stateless JWT, deny by default (ADR 13). CSRF protection is off because the API uses no
+ * cookies, so a forged cross-site request has no credentials to ride on. 401/403 go through
+ * {@code GlobalExceptionHandler} so they share the Problem Details format.
  */
 @Configuration
 @EnableMethodSecurity
@@ -65,7 +54,7 @@ public class SecurityConfig {
                 .build();
     }
 
-    /** Turns the token's {@code "roles": ["CUSTOMER"]} claim into Spring's {@code ROLE_CUSTOMER}. */
+    /** {@code "roles": ["CUSTOMER"]} in the token becomes {@code ROLE_CUSTOMER}. */
     private static JwtAuthenticationConverter rolesFromToken() {
         JwtGrantedAuthoritiesConverter authorities = new JwtGrantedAuthoritiesConverter();
         authorities.setAuthoritiesClaimName("roles");

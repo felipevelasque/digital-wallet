@@ -23,20 +23,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
-/**
- * Turns every error into a response in the Problem Details format (RFC 9457),
- * with {@code Content-Type: application/problem+json}.
- *
- * <p>Extending {@link ResponseEntityExceptionHandler} gives us Problem Details for free for
- * Spring MVC's own errors (malformed JSON, missing header, unsupported method...). We add:
- * <ul>
- *   <li>our domain exceptions, each mapped to its status code;</li>
- *   <li>a field-by-field list for Bean Validation errors;</li>
- *   <li>a safe 500 for anything unexpected, which never leaks internal details.</li>
- * </ul>
- *
- * <p>Every response also carries {@code code} (stable, for programs) and {@code timestamp}.
- */
+/** Every error as Problem Details (RFC 9457) with a stable {@code code} and a {@code timestamp} (ADR 9). */
 @RestControllerAdvice
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
@@ -62,7 +49,6 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return fromDomainException(HttpStatus.UNAUTHORIZED, ex);
     }
 
-    /** No token, malformed token, bad signature or expired token (raised by Spring Security). */
     @ExceptionHandler(AuthenticationException.class)
     ProblemDetail handleAuthentication(AuthenticationException ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(
@@ -70,7 +56,6 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return withExtras(problem, "UNAUTHORIZED");
     }
 
-    /** Valid token, but the role is not allowed to do this (e.g. a merchant sending money). */
     @ExceptionHandler(AccessDeniedException.class)
     ProblemDetail handleAccessDenied(AccessDeniedException ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(
@@ -78,11 +63,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return withExtras(problem, "FORBIDDEN");
     }
 
-    /**
-     * Could not lock an account in time (lock timeout) or the database broke a deadlock.
-     * Nothing was written (the transaction rolled back), so the client can safely try again.
-     * 503 + {@code Retry-After}: a temporary condition on our side, not a client error.
-     */
+    /** Lock timeout or deadlock: the transaction rolled back, so retrying is safe (ADR 18). */
     @ExceptionHandler(PessimisticLockingFailureException.class)
     ResponseEntity<ProblemDetail> handleLockFailure(PessimisticLockingFailureException ex) {
         log.warn("Lock not acquired: {}", ex.getMessage());
@@ -93,7 +74,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 .body(withExtras(problem, "ACCOUNT_BUSY"));
     }
 
-    /** Last resort: log the full error for us, return a generic message to the client. */
+    /** Never leaks internals: the cause goes to the log, the client gets a generic message. */
     @ExceptionHandler(Exception.class)
     ProblemDetail handleUnexpected(Exception ex) {
         log.error("Unexpected error", ex);
@@ -102,7 +83,6 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return withExtras(problem, "INTERNAL_ERROR");
     }
 
-    /** Bean Validation failed on a request body annotated with {@code @Valid}. */
     @Override
     protected ResponseEntity<Object> handleMethodArgumentNotValid(
             MethodArgumentNotValidException ex, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
@@ -116,13 +96,12 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return ResponseEntity.status(status).headers(headers).body(withExtras(problem, "VALIDATION_ERROR"));
     }
 
-    /** Adds {@code code} and {@code timestamp} to the errors Spring MVC handles by itself. */
+    /** Spring MVC's own errors (405, 415, malformed JSON...) also get {@code code} and {@code timestamp}. */
     @Override
     protected ResponseEntity<Object> createResponseEntity(
             Object body, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
 
         if (body instanceof ProblemDetail problem && problem.getProperties() == null) {
-            // e.g. 405 -> METHOD_NOT_ALLOWED, 415 -> UNSUPPORTED_MEDIA_TYPE
             HttpStatus known = HttpStatus.resolve(status.value());
             withExtras(problem, known != null ? known.name() : "ERROR");
         }
@@ -139,7 +118,6 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return problem;
     }
 
-    /** One invalid field: which field and what is wrong with it. */
     public record FieldError(String field, String message) {
     }
 }

@@ -2,12 +2,7 @@ package com.felipevelasque.wallet.support;
 
 import java.util.concurrent.ThreadLocalRandom;
 
-/**
- * Generates random, valid CPFs and CNPJs for tests.
- *
- * <p>Integration tests share one database and the ledger cannot be cleaned (it is append-only),
- * so every test creates its own unique users instead of relying on cleanup.
- */
+/** The ledger is append-only and cannot be cleaned between tests, so every test creates unique users. */
 public final class TestDocuments {
 
     private TestDocuments() {

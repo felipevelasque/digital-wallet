@@ -16,10 +16,6 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * Orchestrates a transfer: resolves who pays and who receives, applies the transfer rules and
- * asks the ledger to move the money. Opens the database transaction that {@link LedgerService} requires.
- */
 @Service
 public class TransferService {
 
@@ -42,7 +38,7 @@ public class TransferService {
             throw new SelfTransferException();
         }
 
-        // Only ids: the ledger loads and locks the entities itself, in a safe order.
+        // Only ids: see AccountRepository#findIdByUserId.
         UUID payerAccountId = accountIdOf(payerUserId);
         UUID payeeAccountId = accountIdOf(payeeUserId);
 
@@ -51,10 +47,7 @@ public class TransferService {
         return TransferResponse.from(transaction);
     }
 
-    /**
-     * Visible only to the payer and the payee. Anyone else gets 404, not 403: a 403 would
-     * confirm that the id exists.
-     */
+    /** Anyone but the payer and the payee gets 404, not 403: a 403 would confirm the id exists. */
     @Transactional(readOnly = true)
     public TransferResponse getTransfer(UUID userId, UUID transferId) {
         UUID accountId = accountIdOf(userId);
@@ -65,7 +58,6 @@ public class TransferService {
                 .orElseThrow(() -> new ResourceNotFoundException("TRANSFER_NOT_FOUND", "Transfer not found."));
     }
 
-    /** Like a Pix key: anything with "@" is an e-mail, anything else must be a valid CPF/CNPJ. */
     private Optional<UUID> findPayee(String payee) {
         if (payee.contains("@")) {
             return userRepository.findIdByEmail(User.normalizeEmail(payee));

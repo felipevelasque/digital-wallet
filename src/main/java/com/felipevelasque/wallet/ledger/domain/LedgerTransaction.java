@@ -21,11 +21,8 @@ import org.hibernate.annotations.Immutable;
 import org.hibernate.annotations.UuidGenerator;
 
 /**
- * The "header" of a money movement (a deposit or a transfer) and its two entries.
- *
- * <p>Double entry is guaranteed by construction: the only way to create a transaction is a
- * factory method, and the constructor always creates exactly one DEBIT on the source and one
- * CREDIT on the destination, with the same amount. Nobody can build a half transaction.
+ * Double entry by construction: the only constructor creates one DEBIT on the source and one
+ * CREDIT on the destination, with the same amount. A half transaction cannot be built.
  */
 @Entity
 @Immutable
@@ -56,7 +53,6 @@ public class LedgerTransaction {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
-    // Saving the transaction also inserts its entries (cascade), in the same flush.
     @OneToMany(mappedBy = "transaction", cascade = CascadeType.PERSIST)
     private List<LedgerEntry> entries = new ArrayList<>();
 
@@ -82,14 +78,12 @@ public class LedgerTransaction {
         this.entries.add(new LedgerEntry(this, destinationAccountId, EntryDirection.CREDIT, this.amount, createdAt));
     }
 
-    /** Money entering the wallet: debits the SYSTEM account and credits the user's account. */
     public static LedgerTransaction deposit(UUID destinationAccountId, BigDecimal amount, String description,
             Instant createdAt) {
         return new LedgerTransaction(LedgerTransactionType.DEPOSIT, Account.SYSTEM_ACCOUNT_ID, destinationAccountId,
                 amount, description, createdAt);
     }
 
-    /** Money moving between two users: debits the payer's account and credits the payee's. */
     public static LedgerTransaction transfer(UUID sourceAccountId, UUID destinationAccountId, BigDecimal amount,
             String description, Instant createdAt) {
         if (Account.SYSTEM_ACCOUNT_ID.equals(sourceAccountId) || Account.SYSTEM_ACCOUNT_ID.equals(destinationAccountId)) {
@@ -99,15 +93,11 @@ public class LedgerTransaction {
                 amount, description, createdAt);
     }
 
-    /** Whether the account is one of the two sides (used to decide who may see it). */
     public boolean involves(UUID accountId) {
         return sourceAccountId.equals(accountId) || destinationAccountId.equals(accountId);
     }
 
-    /**
-     * Positive, with at most 2 decimal places, stored with exactly 2 ({@code 10} becomes {@code 10.00}).
-     * The API already validates this; repeating it here protects the ledger from any other caller.
-     */
+    /** The API validates this too; repeating it protects the ledger from any other caller. */
     private static BigDecimal normalizeAmount(BigDecimal amount) {
         Objects.requireNonNull(amount, "amount");
         if (amount.signum() <= 0) {
@@ -116,7 +106,7 @@ public class LedgerTransaction {
         if (amount.stripTrailingZeros().scale() > 2) {
             throw new IllegalArgumentException("Amount must have at most 2 decimal places.");
         }
-        // UNNECESSARY: never round money silently; the check above guarantees it is exact.
+        // Never round money silently; the check above guarantees this is exact.
         return amount.setScale(2, RoundingMode.UNNECESSARY);
     }
 

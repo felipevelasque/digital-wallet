@@ -19,10 +19,7 @@ public class AccountController {
         this.accountService = accountService;
     }
 
-    /**
-     * "/me" instead of "/{id}": the user is taken from the token, never from the URL,
-     * so nobody can read another person's account by changing an id (IDOR).
-     */
+    /** "/me", not "/{id}": the user comes from the token, so nobody can read another account (IDOR). */
     @GetMapping("/me")
     public AccountResponse myAccount(@AuthenticationPrincipal Jwt jwt) {
         return accountService.getAccountOf(UUID.fromString(jwt.getSubject()));

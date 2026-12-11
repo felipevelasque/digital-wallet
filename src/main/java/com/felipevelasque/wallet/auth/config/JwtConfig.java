@@ -11,11 +11,6 @@ import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 
-/**
- * Creates the objects that sign (encoder) and verify (decoder) tokens with the same
- * HMAC-SHA256 key. We use Spring Security's own JWT support instead of writing a JWT
- * filter by hand, which is where security bugs usually hide.
- */
 @Configuration
 @EnableConfigurationProperties(JwtProperties.class)
 public class JwtConfig {
@@ -25,10 +20,7 @@ public class JwtConfig {
         return NimbusJwtEncoder.withSecretKey(properties.signingKey()).build();
     }
 
-    /**
-     * Checks the signature, the algorithm (only HS256 is accepted), the expiration
-     * ({@code exp}, with a small clock skew) and the issuer ({@code iss}).
-     */
+    /** Accepts only HS256, and checks {@code exp} and {@code iss} besides the signature. */
     @Bean
     JwtDecoder jwtDecoder(JwtProperties properties) {
         SecretKey key = properties.signingKey();

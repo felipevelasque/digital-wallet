@@ -13,12 +13,10 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The only writer of ledger entries and balances (ADRs 4, 5, 15). Every method records the
- * ledger transaction and updates the materialized balances together.
+ * The only writer of ledger entries and balances (ADR 15). {@code MANDATORY}: the caller owns the
+ * transaction, so the ledger write and the rest of its work commit or roll back as one.
  *
- * <p>{@code Propagation.MANDATORY}: it refuses to run without a transaction already open.
- * The caller (e.g. {@code DepositService}) owns the transaction, so the ledger write and
- * everything else the caller does (later: the idempotency key) commit or roll back as one.
+ * <p>Takes account ids, never entities (see {@code AccountRepository#findIdByUserId}).
  */
 @Service
 @Transactional(propagation = Propagation.MANDATORY)
@@ -35,20 +33,7 @@ public class LedgerService {
         this.clock = clock;
     }
 
-    /**
-     * Money entering the wallet: SYSTEM → account.
-     *
-     * <ol>
-     *   <li>Lock the user's account ({@code SELECT ... FOR UPDATE}) so concurrent deposits do
-     *       not overwrite each other's balance.</li>
-     *   <li>Build the ledger transaction (one DEBIT on SYSTEM, one CREDIT on the account).</li>
-     *   <li>Credit the account through the domain method.</li>
-     *   <li>Update the SYSTEM balance with one atomic UPDATE, as the <b>last</b> statement, so its
-     *       row is locked only for the moment before commit (ADR 16).</li>
-     * </ol>
-     *
-     * @param accountId the account to credit; must not be loaded in the current persistence context
-     */
+    /** SYSTEM is updated last, without a prior read, so its row lock lasts only until commit (ADR 16). */
     public LedgerTransaction deposit(UUID accountId, BigDecimal amount, String description) {
         Account account = lock(accountId);
 
@@ -58,25 +43,15 @@ public class LedgerService {
 
         int updated = accountRepository.addToSystemBalance(Account.SYSTEM_ACCOUNT_ID, transaction.getAmount().negate());
         if (updated != 1) {
-            // Only possible if migration V1 did not run: a broken installation, not a client error.
+            // Only if migration V1 did not run: a broken installation, not a client error.
             throw new IllegalStateException("SYSTEM account not found.");
         }
         return transaction;
     }
 
     /**
-     * Money moving between two user accounts.
-     *
-     * <ol>
-     *   <li>Build the ledger transaction first: invalid input fails before any lock is taken.</li>
-     *   <li>Lock both accounts <b>in ascending id order</b>, whatever the direction of the transfer.
-     *       If A→B locked A then B while B→A locked B then A, each could hold one lock and wait
-     *       for the other forever (deadlock). With one global order, that cycle cannot form.</li>
-     *   <li>Debit the payer (the domain refuses an insufficient balance) and credit the payee.</li>
-     *   <li>Save the ledger transaction and its two entries.</li>
-     * </ol>
-     *
-     * <p>Both accounts must not be loaded in the current persistence context (see {@link #deposit}).
+     * Locks in ascending id order whatever the direction, so A→B and B→A cannot deadlock (ADR 18).
+     * The transaction is built first, so invalid input never holds a lock.
      */
     public LedgerTransaction transfer(UUID sourceAccountId, UUID destinationAccountId, BigDecimal amount,
             String description) {
@@ -94,7 +69,6 @@ public class LedgerService {
         return transactionRepository.save(transaction);
     }
 
-    /** Read-only lookup; may run in a read-only transaction of its own. */
     @Transactional(readOnly = true)
     public Optional<LedgerTransaction> findTransaction(UUID id) {
         return transactionRepository.findById(id);

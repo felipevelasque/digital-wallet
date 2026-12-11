@@ -14,11 +14,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Proves that the database itself protects the ledger rules, regardless of the Java code.
- *
- * <p>{@code @Transactional} on a test rolls everything back when the test ends, so tests
- * do not leak data into each other. A rollback is not a DELETE, so the immutability
- * triggers do not fire.
+ * The database protects the ledger rules on its own, whatever the Java code does. Rolling back
+ * the test transaction is not a DELETE, so the immutability triggers do not get in the way.
  */
 @IntegrationTest
 @Transactional

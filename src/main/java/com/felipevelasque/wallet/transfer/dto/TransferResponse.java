@@ -5,10 +5,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 
-/**
- * A transfer as seen by either side. It carries no balance on purpose: the payee can read
- * this too, and must not learn the payer's balance.
- */
+/** No balance on purpose: the payee reads this too. */
 public record TransferResponse(
         UUID id, UUID payerAccountId, UUID payeeAccountId, BigDecimal amount, String description,
         Instant createdAt) {

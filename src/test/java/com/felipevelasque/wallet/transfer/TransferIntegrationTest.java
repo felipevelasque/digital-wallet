@@ -30,7 +30,6 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** {@code POST /api/v1/transfers} and {@code GET /api/v1/transfers/{id}}, end to end. */
 @IntegrationTest
 class TransferIntegrationTest {
 

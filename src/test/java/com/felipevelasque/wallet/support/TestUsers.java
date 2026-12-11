@@ -10,7 +10,6 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
-/** Creates users through the real API, so integration tests read like a client using it. */
 public final class TestUsers {
 
     public static final String PASSWORD = "secret123";
@@ -18,7 +17,6 @@ public final class TestUsers {
     private TestUsers() {
     }
 
-    /** A registered and logged-in user. */
     public record TestUser(UUID userId, UUID accountId, String email, String accessToken) {
 
         public String bearer() {
@@ -30,7 +28,6 @@ public final class TestUsers {
         return customer(mvc, TestDocuments.randomCpf());
     }
 
-    /** A customer with a known CPF, for tests that look users up by document. */
     public static TestUser customer(MockMvcTester mvc, String cpf) {
         return registerAndLogin(mvc, cpf, "CUSTOMER");
     }

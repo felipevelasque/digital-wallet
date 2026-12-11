@@ -77,7 +77,7 @@ public class User {
         return new User(name, document, email, passwordHash, type);
     }
 
-    /** E-mails are case-insensitive in practice: "Ana@Mail.com" and "ana@mail.com" are the same user. */
+    /** "Ana@Mail.com" and "ana@mail.com" are the same person. */
     public static String normalizeEmail(String email) {
         return email.strip().toLowerCase(Locale.ROOT);
     }

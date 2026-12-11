@@ -16,7 +16,7 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 
     boolean existsByDocument(Document document);
 
-    /** Only the id: finding a payee does not need the rest of the user (password hash included). */
+    /** Only the id: a payee lookup must not load the password hash. */
     @Query("select u.id from User u where u.email = :email")
     Optional<UUID> findIdByEmail(@Param("email") String email);
 

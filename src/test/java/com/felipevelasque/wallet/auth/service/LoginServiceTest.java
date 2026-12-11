@@ -76,7 +76,7 @@ class LoginServiceTest {
                 .isInstanceOf(UnauthorizedException.class)
                 .extracting("code").isEqualTo("INVALID_CREDENTIALS");
 
-        // Same slow BCrypt work as a real user, so response time does not reveal the e-mail is unknown.
+        // Same BCrypt cost as a real user, so timing does not reveal the e-mail is unknown.
         verify(passwordEncoder).matches("secret123", DUMMY_HASH);
     }
 }

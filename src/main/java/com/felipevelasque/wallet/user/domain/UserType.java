@@ -1,11 +1,10 @@
 package com.felipevelasque.wallet.user.domain;
 
-/** What a user can do in the wallet. */
 public enum UserType {
 
-    /** A person (CPF). Sends and receives money. */
+    /** CPF. Sends and receives. */
     CUSTOMER,
 
-    /** A business (CNPJ). Only receives money. */
+    /** CNPJ. Only receives. */
     MERCHANT
 }

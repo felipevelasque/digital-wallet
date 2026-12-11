@@ -7,7 +7,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/** Pure unit tests: no Spring, no database, they run in milliseconds. */
 class DocumentTest {
 
     @Test

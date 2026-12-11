@@ -13,11 +13,7 @@ import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.stereotype.Service;
 
-/**
- * Issues access tokens. The token carries only what authorization needs:
- * who the user is ({@code sub}) and their role ({@code roles}). No personal data (e-mail,
- * CPF) goes into it, because a JWT is only signed, not encrypted: anyone can read its content.
- */
+/** No personal data in the token: a JWT is signed, not encrypted, so anyone holding it can read it. */
 @Service
 public class TokenService {
 

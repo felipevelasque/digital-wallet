@@ -15,7 +15,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
-/** The whole flow through HTTP, down to the real PostgreSQL. */
 @IntegrationTest
 class RegistrationIntegrationTest {
 

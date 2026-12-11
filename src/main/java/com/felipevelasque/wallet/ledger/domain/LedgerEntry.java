@@ -16,19 +16,13 @@ import java.time.Instant;
 import java.util.UUID;
 import org.hibernate.annotations.Immutable;
 
-/**
- * One line of the ledger: an amount leaving (DEBIT) or arriving (CREDIT) at one account.
- * Created only by {@link LedgerTransaction}, always in pairs.
- *
- * <p>{@code @Immutable}: Hibernate never issues an UPDATE for it. The database triggers
- * reject UPDATE/DELETE anyway (ADR 7); this makes the Java side say the same thing.
- */
+/** Created only by {@link LedgerTransaction}, in pairs. {@code @Immutable} mirrors the database triggers (ADR 7). */
 @Entity
 @Immutable
 @Table(name = "ledger_entries")
 public class LedgerEntry {
 
-    // Never exposed in the API, so a BIGINT identity is enough (ADR 10).
+    // Never exposed in the API, so BIGINT is enough (ADR 10).
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
