@@ -15,3 +15,6 @@ target/
 # Logs and local environment variables (may contain secrets)
 *.log
 .env
+
+# Personal AI assistant notes (CLAUDE.md is shared; this one is not)
+CLAUDE.local.md
