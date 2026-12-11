@@ -21,3 +21,5 @@ supersedes the old one, instead of an edit.
 | [0010](0010-uuid-v7-identifiers.md) | UUID v7 identifiers | Accepted |
 | [0011](0011-password-hashing.md) | Password hashing with the delegating encoder (BCrypt) | Accepted |
 | [0012](0012-document-value-object.md) | CPF/CNPJ as a domain value object | Accepted |
+| [0013](0013-stateless-jwt-authentication.md) | Stateless authentication with JWT (HS256) | Accepted |
+| [0014](0014-secrets-from-environment.md) | Secrets come from the environment and fail fast | Accepted |
