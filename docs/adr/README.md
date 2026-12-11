@@ -1,0 +1,23 @@
+# Architecture Decision Records
+
+Each file records one significant technical decision: the context, what was decided,
+the alternatives that were rejected and the trade-offs accepted.
+Format based on [Michael Nygard's template](https://cognitect.com/blog/2011/11/15/documenting-architecture-decisions).
+
+ADRs are append-only, like the ledger: a decision that changes gets a new ADR that
+supersedes the old one, instead of an edit.
+
+| # | Decision | Status |
+|---|---|---|
+| [0001](0001-record-architecture-decisions.md) | Record architecture decisions | Accepted |
+| [0002](0002-java-21-and-spring-boot-4.md) | Java 21 and Spring Boot 4.1 | Accepted |
+| [0003](0003-package-by-feature.md) | Package by feature, layers inside | Accepted |
+| [0004](0004-double-entry-ledger.md) | Double-entry ledger as the source of truth | Accepted |
+| [0005](0005-materialized-balance.md) | Materialized balance updated in the same transaction | Accepted |
+| [0006](0006-money-as-bigdecimal.md) | Money as `BigDecimal` / `NUMERIC(19,2)` | Accepted |
+| [0007](0007-database-enforced-invariants.md) | Invariants enforced by the database | Accepted |
+| [0008](0008-testcontainers-for-integration-tests.md) | Testcontainers instead of an in-memory database | Accepted |
+| [0009](0009-problem-details-for-errors.md) | Problem Details (RFC 9457) for errors | Accepted |
+| [0010](0010-uuid-v7-identifiers.md) | UUID v7 identifiers | Accepted |
+| [0011](0011-password-hashing.md) | Password hashing with the delegating encoder (BCrypt) | Accepted |
+| [0012](0012-document-value-object.md) | CPF/CNPJ as a domain value object | Accepted |
