@@ -31,6 +31,10 @@ app:
       expiration: 1h
       issuer: digital-wallet
 
+springdoc:
+  # Without it every response is documented as */*; the API only speaks JSON.
+  default-produces-media-type: application/json
+
 management:
   endpoints:
     web:

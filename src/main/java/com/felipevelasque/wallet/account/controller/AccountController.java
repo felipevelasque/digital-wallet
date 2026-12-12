@@ -2,6 +2,7 @@ package com.felipevelasque.wallet.account.controller;
 
 import com.felipevelasque.wallet.account.dto.AccountResponse;
 import com.felipevelasque.wallet.account.service.AccountService;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.UUID;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -10,6 +11,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
+@Tag(name = "Accounts")
 @RequestMapping("/api/v1/accounts")
 public class AccountController {
 
