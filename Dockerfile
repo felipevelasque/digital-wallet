@@ -2,7 +2,7 @@
 # Multi-stage build (ADR 24): a JDK compiles, only a JRE and the extracted jar reach the final image.
 #   docker build -t digital-wallet .
 
-FROM eclipse-temurin:21-jdk-alpine AS build
+FROM eclipse-temurin:25-jdk-alpine AS build
 WORKDIR /workspace
 
 # Dependencies first: this layer is rebuilt only when pom.xml changes, not on every code edit.
@@ -16,7 +16,7 @@ RUN --mount=type=cache,target=/root/.m2 ./mvnw -q package -DskipTests \
     && cp target/digital-wallet-*.jar application.jar \
     && java -Djarmode=tools -jar application.jar extract --layers --destination extracted
 
-FROM eclipse-temurin:21-jre-alpine
+FROM eclipse-temurin:25-jre-alpine
 WORKDIR /app
 RUN addgroup -S wallet && adduser -S -G wallet wallet
 
