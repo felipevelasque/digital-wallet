@@ -133,7 +133,7 @@ Remote: `github.com/felipevelasque/digital-wallet` (private until Phase 1 is com
 
 ## Roadmap
 
-### Phase 1: core (in progress)
+### Phase 1: core (done)
 
 | # | Step | Status |
 |---|---|---|
@@ -148,12 +148,7 @@ Remote: `github.com/felipevelasque/digital-wallet` (private until Phase 1 is com
 | 9 | Paginated statement (keyset cursor) | Done |
 | 10 | Concurrency + reconciliation tests | Done |
 | 11 | OpenAPI, Dockerfile, full Compose, CI, JaCoCo, Dependabot | Done |
-| 12 | README with "Technical decisions" | Next |
-
-Design notes for the remaining steps (agreed, not yet implemented):
-
-- **Step 12:** README in English: overview, how to run, API examples, architecture, "Technical
-  decisions" summarizing and linking the ADRs, known limitations.
+| 12 | README with "Technical decisions" | Done |
 
 ### Phase 2
 
