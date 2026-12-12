@@ -48,8 +48,9 @@ class StatementIntegrationTest {
         MvcTestResult result = statement(alice, null, null);
 
         assertThat(result).hasStatus(HttpStatus.OK);
-        assertThat(result).bodyJson().extractingPath("$.entries[*].transactionId")
-                .asArray().containsExactly(receivedId, sentId, depositId);
+        assertThat(result).bodyJson().extractingPath("$.entries[*].transferId")
+                .asArray().containsExactly(receivedId, sentId, null);
+        assertThat(result).bodyJson().extractingPath("$.entries[2].transactionId").isEqualTo(depositId);
         assertThat(result).bodyJson().extractingPath("$.entries[*].direction")
                 .asArray().containsExactly("CREDIT", "DEBIT", "CREDIT");
         assertThat(result).bodyJson().extractingPath("$.entries[*].type")

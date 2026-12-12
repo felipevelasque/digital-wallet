@@ -8,15 +8,18 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 
-/** No counterparty data: details of a transfer come from {@code GET /api/v1/transfers/{id}}, which checks access. */
+/**
+ * No counterparty data: details of a transfer come from {@code GET /api/v1/transfers/{transferId}},
+ * which checks access. {@code transferId} is null for deposits.
+ */
 public record StatementEntryResponse(
-        UUID transactionId, LedgerTransactionType type, EntryDirection direction, BigDecimal amount,
-        String description, Instant createdAt) {
+        UUID transactionId, UUID transferId, LedgerTransactionType type, EntryDirection direction,
+        BigDecimal amount, String description, Instant createdAt) {
 
-    public static StatementEntryResponse from(LedgerEntry entry) {
+    public static StatementEntryResponse from(LedgerEntry entry, UUID transferId) {
         LedgerTransaction transaction = entry.getTransaction();
         return new StatementEntryResponse(
-                transaction.getId(), transaction.getType(), entry.getDirection(), entry.getAmount(),
+                transaction.getId(), transferId, transaction.getType(), entry.getDirection(), entry.getAmount(),
                 transaction.getDescription(), entry.getCreatedAt());
     }
 }

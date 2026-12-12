@@ -9,7 +9,6 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
@@ -73,11 +72,6 @@ public class LedgerService {
         source.debit(transaction.getAmount());
         destination.credit(transaction.getAmount());
         return transactionRepository.save(transaction);
-    }
-
-    @Transactional(readOnly = true)
-    public Optional<LedgerTransaction> findTransaction(UUID id) {
-        return transactionRepository.findById(id);
     }
 
     @Transactional(readOnly = true)

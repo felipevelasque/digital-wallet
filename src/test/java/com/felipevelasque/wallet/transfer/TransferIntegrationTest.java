@@ -61,8 +61,28 @@ class TransferIntegrationTest {
         assertThat(result).bodyJson().extractingPath("$.payeeAccountId").isEqualTo(payee.accountId().toString());
         assertThat(result).bodyJson().extractingPath("$.amount").isEqualTo(30.25);
         assertThat(result).bodyJson().extractingPath("$.description").isEqualTo("Dinner");
+        assertThat(result).bodyJson().extractingPath("$.status").isEqualTo("COMPLETED");
+        assertThat(result).bodyJson().extractingPath("$.failureReason").isNull();
         assertThat(balanceOf(payer)).isEqualByComparingTo("69.75");
         assertThat(balanceOf(payee)).isEqualByComparingTo("30.25");
+    }
+
+    @Test
+    void transferIsStoredAsCompletedAndLinkedToItsLedgerTransaction() {
+        TestUser payer = customerWith("50.00");
+        TestUser payee = TestUsers.customer(mvc);
+
+        UUID id = UUID.fromString(JsonPath.read(body(transfer(payer, payee.email(), "12.00", null)), "$.id"));
+
+        Map<String, Object> row = jdbc.queryForMap("""
+                select t.status, t.amount as transfer_amount, l.type, l.amount as ledger_amount,
+                       l.source_account_id, l.destination_account_id
+                from transfers t join ledger_transactions l on l.id = t.ledger_transaction_id
+                where t.id = ?""", id);
+        assertThat(row).containsEntry("status", "COMPLETED").containsEntry("type", "TRANSFER")
+                .containsEntry("source_account_id", payer.accountId())
+                .containsEntry("destination_account_id", payee.accountId());
+        assertThat((BigDecimal) row.get("ledger_amount")).isEqualByComparingTo((BigDecimal) row.get("transfer_amount"));
     }
 
     @Test
@@ -73,8 +93,9 @@ class TransferIntegrationTest {
         UUID id = UUID.fromString(JsonPath.read(body(transfer(payer, payee.email(), "50.00", null)), "$.id"));
 
         List<Map<String, Object>> entries = jdbc.queryForList("""
-                select account_id, direction, amount from ledger_entries
-                where transaction_id = ? order by direction""", id);
+                select e.account_id, e.direction, e.amount from ledger_entries e
+                join transfers t on t.ledger_transaction_id = e.transaction_id
+                where t.id = ? order by e.direction""", id);
         assertThat(entries).hasSize(2);
         assertThat(entries.get(0)).containsEntry("account_id", payee.accountId()).containsEntry("direction", "CREDIT");
         assertThat(entries.get(1)).containsEntry("account_id", payer.accountId()).containsEntry("direction", "DEBIT");
@@ -131,6 +152,7 @@ class TransferIntegrationTest {
         assertThat(balanceOf(payer)).isEqualByComparingTo("10.00");
         assertThat(balanceOf(payee)).isEqualByComparingTo("0.00");
         assertThat(ledgerEntriesOf(payee)).isZero();
+        assertThat(transfersOf(payer)).isZero();
     }
 
     @Test
@@ -230,6 +252,7 @@ class TransferIntegrationTest {
             assertThat(result).bodyJson().extractingPath("$.id").isEqualTo(id);
             assertThat(result).bodyJson().extractingPath("$.amount").isEqualTo(4.0);
             assertThat(result).bodyJson().extractingPath("$.description").isEqualTo("Coffee");
+            assertThat(result).bodyJson().extractingPath("$.status").isEqualTo("COMPLETED");
         }
     }
 
@@ -312,6 +335,11 @@ class TransferIntegrationTest {
     private int ledgerEntriesOf(TestUser user) {
         return jdbc.queryForObject("select count(*) from ledger_entries where account_id = ?", Integer.class,
                 user.accountId());
+    }
+
+    private int transfersOf(TestUser payer) {
+        return jdbc.queryForObject("select count(*) from transfers where payer_account_id = ?", Integer.class,
+                payer.accountId());
     }
 
     private static void await(CountDownLatch latch) {

@@ -97,15 +97,4 @@ class LedgerTransactionTest {
         assertThatThrownBy(() -> LedgerTransaction.transfer(ACCOUNT, ACCOUNT, BigDecimal.TEN, null, NOW))
                 .isInstanceOf(IllegalArgumentException.class);
     }
-
-    @Test
-    void involvesOnlyItsTwoAccounts() {
-        UUID payer = UUID.randomUUID();
-        UUID payee = UUID.randomUUID();
-        LedgerTransaction transfer = LedgerTransaction.transfer(payer, payee, BigDecimal.ONE, null, NOW);
-
-        assertThat(transfer.involves(payer)).isTrue();
-        assertThat(transfer.involves(payee)).isTrue();
-        assertThat(transfer.involves(UUID.randomUUID())).isFalse();
-    }
 }

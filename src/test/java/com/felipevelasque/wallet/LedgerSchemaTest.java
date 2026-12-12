@@ -127,6 +127,54 @@ class LedgerSchemaTest {
         return accountId;
     }
 
+    @Test
+    void completedTransferMustPointToALedgerTransaction() {
+        assertThatThrownBy(() -> insertTransferRow("COMPLETED", null, null))
+                .isInstanceOf(DataAccessException.class)
+                .hasMessageContaining("chk_transfers_ledger_transaction");
+    }
+
+    @Test
+    void pendingTransferCannotPointToALedgerTransaction() {
+        UUID transaction = createTransfer(aliceAccount, bobAccount, "10.00");
+
+        assertThatThrownBy(() -> insertTransferRow("PENDING", transaction, null))
+                .isInstanceOf(DataAccessException.class)
+                .hasMessageContaining("chk_transfers_ledger_transaction");
+    }
+
+    @Test
+    void failedTransferNeedsAReason() {
+        assertThatThrownBy(() -> insertTransferRow("FAILED", null, null))
+                .isInstanceOf(DataAccessException.class)
+                .hasMessageContaining("chk_transfers_failure_reason");
+    }
+
+    @Test
+    void unknownTransferStatusIsRejected() {
+        assertThatThrownBy(() -> insertTransferRow("CANCELLED", null, null))
+                .isInstanceOf(DataAccessException.class)
+                .hasMessageContaining("chk_transfers_status");
+    }
+
+    @Test
+    void oneLedgerTransactionBacksOneTransferOnly() {
+        UUID transaction = createTransfer(aliceAccount, bobAccount, "10.00");
+        insertTransferRow("COMPLETED", transaction, null);
+
+        assertThatThrownBy(() -> insertTransferRow("COMPLETED", transaction, null))
+                .isInstanceOf(DataAccessException.class)
+                .hasMessageContaining("uk_transfers_ledger_transaction");
+    }
+
+    private void insertTransferRow(String status, UUID ledgerTransaction, String failureReason) {
+        jdbc.update("""
+                insert into transfers (id, payer_account_id, payee_account_id, amount, status,
+                                       ledger_transaction_id, failure_reason, created_at, updated_at)
+                values (?, ?, ?, 10.00, ?, ?, ?, now(), now())""",
+                UUID.randomUUID(), aliceAccount, bobAccount, status, ledgerTransaction, failureReason);
+    }
+
     private UUID createTransfer(UUID source, UUID destination, String amount) {
         UUID transaction = insertTransaction(source, destination, amount);
         insertEntry(transaction, source, "DEBIT", amount);

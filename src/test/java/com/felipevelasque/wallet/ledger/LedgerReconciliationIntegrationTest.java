@@ -67,4 +67,29 @@ class LedgerReconciliationIntegrationTest {
 
         assertThat(broken).isEmpty();
     }
+
+    @Test
+    void everyLedgerTransferBelongsToOneTransferWithTheSameAccountsAndAmount() {
+        List<Map<String, Object>> broken = jdbc.queryForList("""
+                select l.id
+                from ledger_transactions l
+                left join transfers t on t.ledger_transaction_id = l.id
+                where l.type = 'TRANSFER'
+                  and (t.id is null or t.status not in ('COMPLETED', 'REVERSED')
+                       or t.payer_account_id <> l.source_account_id
+                       or t.payee_account_id <> l.destination_account_id
+                       or t.amount <> l.amount)""");
+
+        assertThat(broken).isEmpty();
+    }
+
+    @Test
+    void transfersPointOnlyToLedgerTransfers() {
+        Integer wrongType = jdbc.queryForObject("""
+                select count(*) from transfers t
+                join ledger_transactions l on l.id = t.ledger_transaction_id
+                where l.type <> 'TRANSFER'""", Integer.class);
+
+        assertThat(wrongType).isZero();
+    }
 }

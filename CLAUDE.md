@@ -41,7 +41,7 @@ Package by feature, layers inside (ADR 3). Root package `com.felipevelasque.wall
 | `account` | `Account` entity (materialized balance), `GET /api/v1/accounts/me` |
 | `ledger` | `LedgerTransaction`, `LedgerEntry` (`@Immutable`), `LedgerService` (`MANDATORY`, the only writer of entries and balances; its repository is package-private) |
 | `deposit` | `POST /api/v1/deposits` (simulated cash-in from SYSTEM) |
-| `transfer` | `POST /api/v1/transfers` (CUSTOMER only, payee by e-mail or CPF/CNPJ), `GET /api/v1/transfers/{id}` (payer or payee only) |
+| `transfer` | `Transfer` entity with status machine (`TransferStatus`, ADR 27; table `transfers`, linked to its ledger transaction), `POST /api/v1/transfers` (CUSTOMER only, payee by e-mail or CPF/CNPJ), `GET /api/v1/transfers/{id}` (payer or payee only) |
 | `statement` | `GET /api/v1/accounts/me/statement` (keyset pagination, opaque cursor; ADR 21) |
 | `idempotency` | `Idempotency-Key` on money-moving POSTs: `IdempotencyService` (`MANDATORY`, package-private repository), table `idempotency_keys` |
 | `common` | `GlobalExceptionHandler`, domain exception base classes, `ClockConfig`, `OpenApiConfig` (springdoc; ADR 23) |
@@ -81,7 +81,7 @@ Sub-packages inside a feature: `controller`, `service`, `domain`, `repository`, 
 - **Time:** inject `java.time.Clock` instead of calling `Instant.now()` in new code.
 - **Every significant technical decision gets an ADR** in `docs/adr/` (Nygard format:
   Context, Decision, Alternatives considered, Consequences) plus a row in `docs/adr/README.md`.
-  ADRs 0001 to 0026 exist. Accepted ADRs are not edited; a new ADR supersedes an old one.
+  ADRs 0001 to 0027 exist. Accepted ADRs are not edited; a new ADR supersedes an old one.
 - **Comments: lean, never tutorial-style.** Comment only the *why* that the code cannot show:
   a non-obvious decision, a trap avoided, a deliberate deviation (e.g. lock order against deadlock,
   404 instead of 403, passing ids to avoid a stale persistence context). One or two lines; point to
@@ -130,7 +130,8 @@ The project owner runs **all git commands** personally. Do not run git commands 
 state (`add`, `commit`, `push`, `branch`, `init`...); read-only ones (`status`, `log`, `diff`)
 are fine. At the end of each step, propose the commands and Conventional Commits messages.
 Usually two atomic commits per step: code (`feat(scope): ...`) and ADRs (`docs(adr): ...`).
-Remote: `github.com/felipevelasque/digital-wallet` (private until Phase 1 is complete).
+Remote: `github.com/felipevelasque/digital-wallet`, **public** since Phase 1 was completed (2026-12-12):
+never commit secrets or personal data; every commit is visible.
 
 ## Roadmap
 
@@ -152,6 +153,13 @@ Remote: `github.com/felipevelasque/digital-wallet` (private until Phase 1 is com
 | 12 | README with "Technical decisions" | Done |
 
 ### Phase 2
+
+| # | Step | Status |
+|---|---|---|
+| 13 | Transfer entity with status machine (all five statuses; only COMPLETED reachable until Phase 3) | Done |
+| 14 | Reversal (`POST /api/v1/transfers/{id}/reversal`, started by the payee, reversing ledger transaction) | Next |
+| 15 | Daily limit and business rules | |
+| 16 | React + TypeScript + Vite front-end | |
 
 Transfer states (PENDING → AUTHORIZED → COMPLETED / FAILED / REVERSED), reversal via reversing
 ledger transaction, daily limit and business rules, lean React + TypeScript + Vite front-end

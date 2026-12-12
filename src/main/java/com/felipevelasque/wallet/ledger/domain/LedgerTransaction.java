@@ -93,10 +93,6 @@ public class LedgerTransaction {
                 amount, description, createdAt);
     }
 
-    public boolean involves(UUID accountId) {
-        return sourceAccountId.equals(accountId) || destinationAccountId.equals(accountId);
-    }
-
     /** The API validates this too; repeating it protects the ledger from any other caller. */
     private static BigDecimal normalizeAmount(BigDecimal amount) {
         Objects.requireNonNull(amount, "amount");

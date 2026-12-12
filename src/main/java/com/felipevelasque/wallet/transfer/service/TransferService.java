@@ -5,14 +5,16 @@ import com.felipevelasque.wallet.common.exception.ResourceNotFoundException;
 import com.felipevelasque.wallet.idempotency.service.IdempotencyService;
 import com.felipevelasque.wallet.idempotency.service.IdempotentResult;
 import com.felipevelasque.wallet.ledger.domain.LedgerTransaction;
-import com.felipevelasque.wallet.ledger.domain.LedgerTransactionType;
 import com.felipevelasque.wallet.ledger.service.LedgerService;
 import com.felipevelasque.wallet.transfer.domain.SelfTransferException;
+import com.felipevelasque.wallet.transfer.domain.Transfer;
 import com.felipevelasque.wallet.transfer.dto.TransferRequest;
 import com.felipevelasque.wallet.transfer.dto.TransferResponse;
+import com.felipevelasque.wallet.transfer.repository.TransferRepository;
 import com.felipevelasque.wallet.user.domain.Document;
 import com.felipevelasque.wallet.user.domain.User;
 import com.felipevelasque.wallet.user.repository.UserRepository;
+import java.time.Clock;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -25,13 +27,18 @@ public class TransferService {
     private final AccountRepository accountRepository;
     private final LedgerService ledgerService;
     private final IdempotencyService idempotencyService;
+    private final TransferRepository transferRepository;
+    private final Clock clock;
 
     public TransferService(UserRepository userRepository, AccountRepository accountRepository,
-            LedgerService ledgerService, IdempotencyService idempotencyService) {
+            LedgerService ledgerService, IdempotencyService idempotencyService,
+            TransferRepository transferRepository, Clock clock) {
         this.userRepository = userRepository;
         this.accountRepository = accountRepository;
         this.ledgerService = ledgerService;
         this.idempotencyService = idempotencyService;
+        this.transferRepository = transferRepository;
+        this.clock = clock;
     }
 
     @Transactional
@@ -52,18 +59,22 @@ public class TransferService {
         UUID payerAccountId = accountIdOf(payerUserId);
         UUID payeeAccountId = accountIdOf(payeeUserId);
 
+        Transfer transfer = Transfer.request(payerAccountId, payeeAccountId, request.amount(),
+                request.description(), clock.instant());
+        // No external authorizer until Phase 3: the checks above are the authorization (ADR 27).
+        transfer.authorize(clock.instant());
         LedgerTransaction transaction =
-                ledgerService.transfer(payerAccountId, payeeAccountId, request.amount(), request.description());
-        return TransferResponse.from(transaction);
+                ledgerService.transfer(payerAccountId, payeeAccountId, transfer.getAmount(), transfer.getDescription());
+        transfer.complete(transaction.getId(), clock.instant());
+        return TransferResponse.from(transferRepository.save(transfer));
     }
 
     /** Anyone but the payer and the payee gets 404, not 403: a 403 would confirm the id exists. */
     @Transactional(readOnly = true)
     public TransferResponse getTransfer(UUID userId, UUID transferId) {
         UUID accountId = accountIdOf(userId);
-        return ledgerService.findTransaction(transferId)
-                .filter(transaction -> transaction.getType() == LedgerTransactionType.TRANSFER)
-                .filter(transaction -> transaction.involves(accountId))
+        return transferRepository.findById(transferId)
+                .filter(transfer -> transfer.involves(accountId))
                 .map(TransferResponse::from)
                 .orElseThrow(() -> new ResourceNotFoundException("TRANSFER_NOT_FOUND", "Transfer not found."));
     }

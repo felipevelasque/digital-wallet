@@ -110,7 +110,8 @@ curl -s -i -X POST localhost:8080/api/v1/transfers -H "Authorization: Bearer $TO
   -d '{"payee": "bob@example.com", "amount": 30.25, "description": "Dinner"}'
 ```
 
-The response is `201 Created` with a `Location` header. Sending the same request again with the
+The response is `201 Created` with a `Location` header and the transfer's `status`
+(`COMPLETED`). Sending the same request again with the
 same key returns the same response with `Idempotent-Replayed: true`, and no money moves.
 
 Check the balance and the statement (newest first, paginated by cursor):
@@ -143,7 +144,7 @@ Errors use Problem Details ([RFC 9457](https://www.rfc-editor.org/rfc/rfc9457)) 
 | `POST` | `/api/v1/auth/register` | public | Register a customer or merchant (creates the account) |
 | `POST` | `/api/v1/auth/login` | public | Exchange e-mail and password for a JWT (1 h) |
 | `GET` | `/api/v1/accounts/me` | token | Own account and balance |
-| `GET` | `/api/v1/accounts/me/statement` | token | Own ledger entries, `?cursor=&size=` (1 to 100) |
+| `GET` | `/api/v1/accounts/me/statement` | token | Own ledger entries, `?cursor=&size=` (1 to 100); transfer lines carry `transferId` |
 | `POST` | `/api/v1/deposits` | token | Simulated deposit, up to 10,000.00 |
 | `POST` | `/api/v1/transfers` | customer | Transfer to an e-mail or CPF/CNPJ |
 | `GET` | `/api/v1/transfers/{id}` | token | A transfer, visible to its payer and payee only |
@@ -160,13 +161,14 @@ com.felipevelasque.wallet
 ├── account      Account entity (materialized balance)
 ├── ledger       ledger transactions and entries; the only writer of entries and balances
 ├── deposit      simulated cash-in
-├── transfer     transfers between users
+├── transfer     transfers between users and their status machine
 ├── statement    paginated account statement
 ├── idempotency  Idempotency-Key handling
 └── common       error handling, clock, OpenAPI
 ```
 
-Business rules live in domain classes (`Account.debit`, `Document`, `LedgerTransaction`) and are
+Business rules live in domain classes (`Account.debit`, `Document`, `LedgerTransaction`,
+`Transfer`) and are
 unit-tested without Spring. Controllers are thin; services orchestrate. The ledger repositories
 are package-private, so no other feature can write ledger rows or balances
 ([ADR 15](docs/adr/0015-ledger-service-single-writer.md)).
@@ -185,10 +187,12 @@ sequenceDiagram
     alt key already used
         I-->>C: stored response (Idempotent-Replayed: true)
     else new key
+        T->>T: Transfer PENDING → AUTHORIZED
         T->>L: transfer(payer, payee, amount)
         L->>DB: lock both accounts, ascending id (FOR NO KEY UPDATE, 3 s timeout)
         L->>DB: debit payer, credit payee (balance check)
         L->>DB: insert ledger transaction + DEBIT + CREDIT
+        T->>DB: insert transfer (COMPLETED, linked to the ledger transaction)
         T->>I: store response with the key
         T-->>C: 201 Created
     end
@@ -213,6 +217,7 @@ in [docs/adr](docs/adr/README.md); the main ones:
 | Pessimistic locks in ascending id order, 3 s timeout | Money conflicts are expected, not rare; ordered locks rule out deadlocks; a timeout returns `503` instead of piling up requests | [18](docs/adr/0018-pessimistic-locking-for-transfers.md) |
 | Idempotency keys in the same transaction | The key and the transfer commit or roll back together; no second store to disagree with | [20](docs/adr/0020-idempotency-keys.md) |
 | Keyset (cursor) pagination for the statement | Stable pages while new entries arrive; same cost at any depth | [21](docs/adr/0021-keyset-pagination-for-statement.md) |
+| Transfer status machine apart from the ledger | Statuses change; the ledger never does. Allowed transitions live in the domain and are guarded again by database constraints | [27](docs/adr/0027-transfer-entity-and-status-machine.md) |
 | Concurrency and reconciliation tests | The locking and ledger guarantees are executable claims, and the tests were shown to fail when the guarantees were removed | [22](docs/adr/0022-concurrency-and-reconciliation-tests.md) |
 
 ## Tests

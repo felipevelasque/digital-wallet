@@ -7,8 +7,12 @@ import com.felipevelasque.wallet.ledger.service.LedgerService;
 import com.felipevelasque.wallet.statement.domain.StatementCursor;
 import com.felipevelasque.wallet.statement.dto.StatementEntryResponse;
 import com.felipevelasque.wallet.statement.dto.StatementResponse;
+import com.felipevelasque.wallet.transfer.repository.TransferLink;
+import com.felipevelasque.wallet.transfer.repository.TransferRepository;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -17,10 +21,13 @@ public class StatementService {
 
     private final AccountRepository accountRepository;
     private final LedgerService ledgerService;
+    private final TransferRepository transferRepository;
 
-    public StatementService(AccountRepository accountRepository, LedgerService ledgerService) {
+    public StatementService(AccountRepository accountRepository, LedgerService ledgerService,
+            TransferRepository transferRepository) {
         this.accountRepository = accountRepository;
         this.ledgerService = ledgerService;
+        this.transferRepository = transferRepository;
     }
 
     @Transactional(readOnly = true)
@@ -38,7 +45,20 @@ public class StatementService {
         boolean hasMore = entries.size() > size;
         List<LedgerEntry> page = hasMore ? entries.subList(0, size) : entries;
         String nextCursor = hasMore ? cursorAfter(page.getLast()) : null;
-        return new StatementResponse(page.stream().map(StatementEntryResponse::from).toList(), nextCursor);
+        Map<UUID, UUID> transferIds = transferIdsOf(page);
+        List<StatementEntryResponse> items = page.stream()
+                .map(entry -> StatementEntryResponse.from(entry, transferIds.get(entry.getTransaction().getId())))
+                .toList();
+        return new StatementResponse(items, nextCursor);
+    }
+
+    private Map<UUID, UUID> transferIdsOf(List<LedgerEntry> page) {
+        if (page.isEmpty()) {
+            return Map.of();
+        }
+        List<UUID> transactionIds = page.stream().map(entry -> entry.getTransaction().getId()).toList();
+        return transferRepository.findLinks(transactionIds).stream()
+                .collect(Collectors.toMap(TransferLink::ledgerTransactionId, TransferLink::transferId));
     }
 
     private static String cursorAfter(LedgerEntry entry) {
