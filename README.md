@@ -10,6 +10,25 @@ other by e-mail or CPF/CNPJ. It is small on purpose. The focus is on getting mon
 **double-entry ledger**, **concurrency that is tested**, **idempotent** money operations, and
 every significant decision recorded in an [ADR](docs/adr/README.md).
 
+**Stack:** Java 21 · Spring Boot 4.2 · Spring Security (JWT) · PostgreSQL 17 · Flyway ·
+JUnit 5 · Testcontainers · Docker · GitHub Actions
+
+**Status:** Phase 1 (core API) complete · Phase 2 (transfer lifecycle, reversals, limits)
+in progress. See the [roadmap](#roadmap).
+
+## Where to look first
+
+If you have five minutes, these files show the core of the project:
+
+| File | What it shows |
+|---|---|
+| [`LedgerService`](src/main/java/com/felipevelasque/wallet/ledger/service/LedgerService.java) | The only writer of money: double entry, locks in ascending id order to rule out deadlocks |
+| [`TransferConcurrencyIntegrationTest`](src/test/java/com/felipevelasque/wallet/transfer/TransferConcurrencyIntegrationTest.java) | 100 simultaneous transfers against a balance of 50: exactly 50 succeed |
+| [`IdempotencyService`](src/main/java/com/felipevelasque/wallet/idempotency/service/IdempotencyService.java) | Safe retries: the key and the operation commit in the same transaction |
+| [`V2__create_ledger.sql`](src/main/resources/db/migration/V2__create_ledger.sql) | Constraints and triggers that make the ledger append-only in the database itself |
+| [`LedgerReconciliationIntegrationTest`](src/test/java/com/felipevelasque/wallet/ledger/LedgerReconciliationIntegrationTest.java) | Every balance must equal credits minus debits across the whole database |
+| [`docs/adr`](docs/adr/README.md) | Every significant decision, with the alternatives that were rejected |
+
 ## Highlights
 
 - **Double-entry, append-only ledger.** Every movement writes one debit and one credit; database
@@ -52,6 +71,8 @@ docker compose up -d --build
 
 Stop with `docker compose down` (add `-v` to delete the data).
 
+![Swagger UI listing the API endpoints](docs/images/swagger-ui.png)
+
 ### Running from the source
 
 Requirements: Java 21 and Docker (for PostgreSQL and the tests).
@@ -74,7 +95,10 @@ Testcontainers, and fails if line coverage drops below 90% (report in
 
 ## Using the API
 
-A full flow with `curl`. The CPFs below are valid test numbers; if you run the flow twice, change
+<details>
+<summary><b>A full flow with <code>curl</code></b> (register, log in, deposit, transfer, statement)</summary>
+
+The CPFs below are valid test numbers; if you run the flow twice, change
 the e-mails and CPFs, since they must be unique.
 
 Register two customers:
@@ -123,6 +147,8 @@ curl -s localhost:8080/api/v1/accounts/me -H "Authorization: Bearer $TOKEN"
 ```bash
 curl -s 'localhost:8080/api/v1/accounts/me/statement?size=20' -H "Authorization: Bearer $TOKEN"
 ```
+
+</details>
 
 Errors use Problem Details ([RFC 9457](https://www.rfc-editor.org/rfc/rfc9457)) with a stable
 `code` that clients can rely on:
@@ -228,7 +254,19 @@ in [docs/adr](docs/adr/README.md); the main ones:
 - **Concurrency tests:** 100 simultaneous transfers against a balance of 50, crossed transfers,
   concurrent deposits. Each was checked by removing the protection it covers and watching it fail
   (without locks, all 100 transfers succeed; without lock ordering, PostgreSQL reports a
-  deadlock).
+  deadlock). The core of the first one:
+
+  ```java
+  deposit(payer, "50.00");
+
+  List<Outcome> outcomes = runConcurrently(100, i -> transfer(payer, payee, "1.00"));
+
+  assertThat(outcomes).filteredOn(Outcome.SUCCESS::equals).hasSize(50);
+  assertThat(outcomes).filteredOn(Outcome.INSUFFICIENT_BALANCE::equals).hasSize(50);
+  assertThat(balanceOf(payer)).isEqualByComparingTo("0.00");
+  assertThat(balanceOf(payee)).isEqualByComparingTo("50.00");
+  ```
+
 - **Reconciliation** runs last and checks the whole database in plain SQL.
 - **CI** (GitHub Actions) runs everything on every push, enforces 90% line / 80% branch coverage
   and builds the Docker image ([ADR 25](docs/adr/0025-ci-coverage-and-dependency-updates.md)).
@@ -254,8 +292,11 @@ Things deliberately left out of this version, and how they would be done:
 
 ## Roadmap
 
-- **Phase 2:** transfer states (pending, authorized, completed, failed, reversed), reversals as
-  reversing ledger transactions, daily limits, a small React + TypeScript front-end.
+- **Phase 2 (in progress):**
+  - [x] Transfer entity with a status machine (pending, authorized, completed, failed, reversed)
+  - [ ] Reversals as reversing ledger transactions, started by the payee
+  - [ ] Daily limits and business rules
+  - [ ] A small React + TypeScript front-end
 - **Phase 3:** outbox pattern publishing events to a message broker with a notification consumer,
   a simulated external authorizer with timeouts and retries (Resilience4j), correlation IDs and
   observability, a public deployment.
