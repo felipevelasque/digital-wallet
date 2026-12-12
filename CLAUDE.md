@@ -13,7 +13,7 @@ Everything in the repository is in **English**: code, comments, SQL, commits, do
 
 ## Stack
 
-Java 21 · Spring Boot 4.1.3 (Spring Framework 7, Hibernate 7, Jackson 3, Spring Security 7) ·
+Java 21 · Spring Boot 4.2.0 (Spring Framework 7.1, Hibernate 7, Jackson 3, Spring Security 7) ·
 Maven Wrapper · PostgreSQL 17 · Flyway · JUnit 5 + Mockito + AssertJ · Testcontainers 2 ·
 Docker Compose. No Lombok, no MapStruct (explicit code on purpose).
 
@@ -55,7 +55,8 @@ Sub-packages inside a feature: `controller`, `service`, `domain`, `repository`, 
 - **Domain exceptions know nothing about HTTP.** Extend `ResourceNotFoundException` (404),
   `ConflictException` (409), `BusinessRuleException` (422) or `UnauthorizedException` (401),
   each with a stable `code` (e.g. `INSUFFICIENT_BALANCE`). `GlobalExceptionHandler` maps them
-  to Problem Details (RFC 9457) with `code` and `timestamp`.
+  to Problem Details (RFC 9457) with `code` and `timestamp`. No `instance`: Spring Framework 7.1
+  stopped setting it to the request path, and it is not re-added (ADR 26).
 - **Money:** `BigDecimal` + `NUMERIC(19,2)`, compare with `compareTo`, never `double` (ADR 6).
 - **Ledger:** double entry (one DEBIT + one CREDIT per transaction), append-only (DB triggers
   reject UPDATE/DELETE/TRUNCATE), source of truth. `accounts.balance` is a materialized cache
@@ -80,7 +81,7 @@ Sub-packages inside a feature: `controller`, `service`, `domain`, `repository`, 
 - **Time:** inject `java.time.Clock` instead of calling `Instant.now()` in new code.
 - **Every significant technical decision gets an ADR** in `docs/adr/` (Nygard format:
   Context, Decision, Alternatives considered, Consequences) plus a row in `docs/adr/README.md`.
-  ADRs 0001 to 0025 exist. Accepted ADRs are not edited; a new ADR supersedes an old one.
+  ADRs 0001 to 0026 exist. Accepted ADRs are not edited; a new ADR supersedes an old one.
 - **Comments: lean, never tutorial-style.** Comment only the *why* that the code cannot show:
   a non-obvious decision, a trap avoided, a deliberate deviation (e.g. lock order against deadlock,
   404 instead of 403, passing ids to avoid a stale persistence context). One or two lines; point to
@@ -120,7 +121,7 @@ Sub-packages inside a feature: `controller`, `service`, `domain`, `repository`, 
 - `HttpStatus.UNPROCESSABLE_CONTENT` (not `UNPROCESSABLE_ENTITY`).
 - API locale is fixed to English (`spring.web.locale`) so validation messages are identical everywhere.
 - Mockito runs as a `-javaagent` (surefire `argLine` in `pom.xml`).
-- springdoc's minor line follows Boot's (3.1.x ↔ Boot 4.1). New endpoints: declare 201 and error
+- springdoc's minor line follows Boot's (3.2.x ↔ Boot 4.2). New endpoints: declare 201 and error
   codes with `@ApiResponse` (status + codes only; `OpenApiConfig` attaches the Problem schema).
 
 ## Git workflow
