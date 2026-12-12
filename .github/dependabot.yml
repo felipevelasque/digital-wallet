@@ -18,12 +18,17 @@ updates:
       actions:
         patterns: ['*']
 
-  # Dockerfile base images and the postgres image in docker-compose.yml.
+  # Dockerfile base images. The Java major version (21) moves only by decision, with the
+  # compiler level in pom.xml and an ADR, never through an automatic PR (ADR 26).
   - package-ecosystem: docker
     directory: /
     schedule:
       interval: weekly
+    ignore:
+      - dependency-name: eclipse-temurin
+        update-types: ['version-update:semver-major']
 
+  # The postgres image in docker-compose.yml.
   - package-ecosystem: docker-compose
     directory: /
     schedule:

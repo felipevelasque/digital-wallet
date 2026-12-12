@@ -42,7 +42,8 @@ class GlobalExceptionHandlerTest {
         assertThat(result).hasStatus(HttpStatus.NOT_FOUND).hasContentType(MediaType.APPLICATION_PROBLEM_JSON);
         assertThat(result).bodyJson().extractingPath("$.code").isEqualTo("USER_NOT_FOUND");
         assertThat(result).bodyJson().extractingPath("$.detail").isEqualTo("User not found.");
-        assertThat(result).bodyJson().extractingPath("$.instance").isEqualTo("/fake/not-found");
+        // Spring Framework 7.1 no longer sets instance to the request path (ADR 26).
+        assertThat(result).bodyJson().doesNotHavePath("$.instance");
         assertThat(result).bodyJson().extractingPath("$.timestamp").isNotNull();
     }
 

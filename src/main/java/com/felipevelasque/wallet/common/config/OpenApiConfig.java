@@ -87,11 +87,9 @@ public class OpenApiConfig {
     /** Spring's ProblemDetail plus the properties GlobalExceptionHandler adds (ADR 9). */
     private static Schema<?> problemSchema() {
         return new ObjectSchema()
-                .addProperty("type", new StringSchema().example("about:blank"))
                 .addProperty("title", new StringSchema().example("Unprocessable Content"))
                 .addProperty("status", new IntegerSchema().example(422))
                 .addProperty("detail", new StringSchema().example("Insufficient balance."))
-                .addProperty("instance", new StringSchema().example("/api/v1/transfers"))
                 .addProperty("code", new StringSchema().example("INSUFFICIENT_BALANCE")
                         .description("Stable error code; clients should branch on it, not on `detail`."))
                 .addProperty("timestamp", new DateTimeSchema())

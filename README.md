@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/felipevelasque/digital-wallet/actions/workflows/ci.yml/badge.svg)](https://github.com/felipevelasque/digital-wallet/actions/workflows/ci.yml)
 ![Java 21](https://img.shields.io/badge/Java-21-blue)
-![Spring Boot 4.1](https://img.shields.io/badge/Spring%20Boot-4.1-brightgreen)
+![Spring Boot 4.2](https://img.shields.io/badge/Spring%20Boot-4.2-brightgreen)
 ![PostgreSQL 17](https://img.shields.io/badge/PostgreSQL-17-336791)
 
 A digital wallet REST API, a "mini Pix": users register, deposit money and transfer it to each
@@ -129,7 +129,6 @@ Errors use Problem Details ([RFC 9457](https://www.rfc-editor.org/rfc/rfc9457)) 
 ```json
 {
   "detail": "Insufficient balance.",
-  "instance": "/api/v1/transfers",
   "status": 422,
   "title": "Unprocessable Content",
   "code": "INSUFFICIENT_BALANCE",
@@ -258,6 +257,6 @@ Things deliberately left out of this version, and how they would be done:
 
 ## Tech stack
 
-Java 21 · Spring Boot 4.1 (Spring Framework 7, Hibernate 7, Spring Security 7) · PostgreSQL 17 ·
+Java 21 · Spring Boot 4.2 (Spring Framework 7.1, Hibernate 7, Spring Security 7) · PostgreSQL 17 ·
 Flyway · springdoc-openapi · JUnit 5, Mockito, AssertJ, Testcontainers · JaCoCo · Docker and
 Docker Compose · GitHub Actions · Dependabot
