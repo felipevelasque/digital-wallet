@@ -22,8 +22,9 @@ Docker Compose. No Lombok, no MapStruct (explicit code on purpose).
 ```bash
 export JAVA_HOME=$(/usr/libexec/java_home -v 21)   # macOS; the default JDK on this machine is 26
 ./mvnw verify                                        # build + all tests (Docker must be running)
-docker compose up -d                                 # local PostgreSQL on localhost:5432 (db/user/pass: wallet)
+docker compose up -d postgres                        # only PostgreSQL on localhost:5432 (db/user/pass: wallet)
 java -jar target/digital-wallet-0.0.1-SNAPSHOT.jar   # run from the repo root so .env is found
+docker compose up -d --build                         # whole stack in containers, API on localhost:8080
 ```
 
 Local secrets: `.env` (git-ignored) created from `.env.example`. `JWT_SECRET` is required
@@ -79,7 +80,7 @@ Sub-packages inside a feature: `controller`, `service`, `domain`, `repository`, 
 - **Time:** inject `java.time.Clock` instead of calling `Instant.now()` in new code.
 - **Every significant technical decision gets an ADR** in `docs/adr/` (Nygard format:
   Context, Decision, Alternatives considered, Consequences) plus a row in `docs/adr/README.md`.
-  ADRs 0001 to 0023 exist. Accepted ADRs are not edited; a new ADR supersedes an old one.
+  ADRs 0001 to 0024 exist. Accepted ADRs are not edited; a new ADR supersedes an old one.
 - **Comments: lean, never tutorial-style.** Comment only the *why* that the code cannot show:
   a non-obvious decision, a trap avoided, a deliberate deviation (e.g. lock order against deadlock,
   404 instead of 403, passing ids to avoid a stale persistence context). One or two lines; point to
@@ -143,13 +144,11 @@ Remote: `github.com/felipevelasque/digital-wallet` (private until Phase 1 is com
 | 8 | Idempotency (`Idempotency-Key`) | Done |
 | 9 | Paginated statement (keyset cursor) | Done |
 | 10 | Concurrency + reconciliation tests | Done |
-| 11 | 11a OpenAPI (done) · 11b Dockerfile + full Compose · 11c CI, JaCoCo, Dependabot | In progress |
+| 11 | 11a OpenAPI (done) · 11b Dockerfile + full Compose (done) · 11c CI, JaCoCo, Dependabot | In progress |
 | 12 | README with "Technical decisions" | |
 
 Design notes for the remaining steps (agreed, not yet implemented):
 
-- **Step 11b:** multi-stage Dockerfile (Temurin 21 JRE, non-root user). Compose with the API service
-  (`depends_on` healthy postgres, healthcheck on `/actuator/health`, `JWT_SECRET` from `.env`).
 - **Step 11c:** JaCoCo report. GitHub Actions running `./mvnw verify`. Dependabot for Maven, GitHub
   Actions and Docker.
 - **Step 12:** README in English: overview, how to run, API examples, architecture, "Technical

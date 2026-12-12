@@ -32,3 +32,4 @@ supersedes the old one, instead of an edit.
 | [0021](0021-keyset-pagination-for-statement.md) | Keyset (cursor) pagination for the account statement | Accepted |
 | [0022](0022-concurrency-and-reconciliation-tests.md) | Concurrency and reconciliation tests | Accepted |
 | [0023](0023-openapi-documentation.md) | Code-first OpenAPI documentation with springdoc | Accepted |
+| [0024](0024-container-image-and-compose.md) | Container image and full Compose stack | Accepted |
