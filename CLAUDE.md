@@ -41,6 +41,7 @@ Package by feature, layers inside (ADR 3). Root package `com.felipevelasque.wall
 | `ledger` | `LedgerTransaction`, `LedgerEntry` (`@Immutable`), `LedgerService` (`MANDATORY`, the only writer of entries and balances; its repository is package-private) |
 | `deposit` | `POST /api/v1/deposits` (simulated cash-in from SYSTEM) |
 | `transfer` | `POST /api/v1/transfers` (CUSTOMER only, payee by e-mail or CPF/CNPJ), `GET /api/v1/transfers/{id}` (payer or payee only) |
+| `statement` | `GET /api/v1/accounts/me/statement` (keyset pagination, opaque cursor; ADR 21) |
 | `idempotency` | `Idempotency-Key` on money-moving POSTs: `IdempotencyService` (`MANDATORY`, package-private repository), table `idempotency_keys` |
 | `common` | `GlobalExceptionHandler`, domain exception base classes, `ClockConfig` |
 
@@ -77,7 +78,7 @@ Sub-packages inside a feature: `controller`, `service`, `domain`, `repository`, 
 - **Time:** inject `java.time.Clock` instead of calling `Instant.now()` in new code.
 - **Every significant technical decision gets an ADR** in `docs/adr/` (Nygard format:
   Context, Decision, Alternatives considered, Consequences) plus a row in `docs/adr/README.md`.
-  ADRs 0001 to 0020 exist. Accepted ADRs are not edited; a new ADR supersedes an old one.
+  ADRs 0001 to 0021 exist. Accepted ADRs are not edited; a new ADR supersedes an old one.
 - **Comments: lean, never tutorial-style.** Comment only the *why* that the code cannot show:
   a non-obvious decision, a trap avoided, a deliberate deviation (e.g. lock order against deadlock,
   404 instead of 403, passing ids to avoid a stale persistence context). One or two lines; point to
@@ -134,16 +135,13 @@ Remote: `github.com/felipevelasque/digital-wallet` (private until Phase 1 is com
 | 6 | Ledger service + deposit | Done |
 | 7 | Transfer with pessimistic locking | Done |
 | 8 | Idempotency (`Idempotency-Key`) | Done |
-| 9 | Paginated statement | Next |
-| 10 | Concurrency + reconciliation tests | |
+| 9 | Paginated statement (keyset cursor) | Done |
+| 10 | Concurrency + reconciliation tests | Next |
 | 11 | OpenAPI, Dockerfile, full Compose, CI, JaCoCo, Dependabot | |
 | 12 | README with "Technical decisions" | |
 
 Design notes for the remaining steps (agreed, not yet implemented):
 
-- **Step 9:** `GET /api/v1/accounts/me/statement?page=0&size=20` (max size 100), newest first, from
-  `ledger_entries` (index `account_id, created_at DESC, id DESC`). Return a stable page DTO, not
-  Spring's `Page` directly.
 - **Step 10:** ~100 concurrent transfers of 1.00 from an account holding 50.00 → exactly 50 succeed
   and balances add up; crossed A→B / B→A transfers finish without deadlock; reconciliation: every
   `accounts.balance` equals credits − debits in the ledger, and total debits equal total credits.
