@@ -1,7 +1,8 @@
-# Database for local development.
-# Start:  docker compose up -d
-# Stop:   docker compose down        (data is kept in the volume)
-# Reset:  docker compose down -v     (deletes the volume and its data)
+# The whole stack: API + PostgreSQL (ADR 24). Needs a .env with JWT_SECRET (see .env.example).
+# Start everything:      docker compose up -d --build     (API on http://localhost:8080)
+# Database only (IDE):   docker compose up -d postgres
+# Stop:                  docker compose down              (data is kept in the volume)
+# Reset:                 docker compose down -v           (deletes the volume and its data)
 
 # Otherwise Docker prefixes the volume and network with the folder name.
 name: digital-wallet
@@ -23,6 +24,25 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+  api:
+    build: .
+    image: digital-wallet:local
+    container_name: wallet-api
+    depends_on:
+      # "healthy", not just "started": Flyway would fail against a database still booting.
+      postgres:
+        condition: service_healthy
+    environment:
+      # "postgres" is the service name on the Compose network; localhost would be the API container itself.
+      DB_URL: jdbc:postgresql://postgres:5432/wallet
+      DB_USER: wallet
+      DB_PASSWORD: wallet
+      # Required: Compose stops with this message instead of starting an API that would refuse to boot.
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env (see .env.example)}
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
 
 volumes:
   postgres-data:

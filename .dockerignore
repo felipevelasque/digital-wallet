@@ -1,0 +1,11 @@
+# Only what the build needs is sent to Docker; above all, secrets never enter an image layer.
+.env
+.git/
+.idea/
+.vscode/
+*.iml
+target/
+docs/
+*.md
+*.log
+.DS_Store
