@@ -80,7 +80,7 @@ Sub-packages inside a feature: `controller`, `service`, `domain`, `repository`, 
 - **Time:** inject `java.time.Clock` instead of calling `Instant.now()` in new code.
 - **Every significant technical decision gets an ADR** in `docs/adr/` (Nygard format:
   Context, Decision, Alternatives considered, Consequences) plus a row in `docs/adr/README.md`.
-  ADRs 0001 to 0024 exist. Accepted ADRs are not edited; a new ADR supersedes an old one.
+  ADRs 0001 to 0025 exist. Accepted ADRs are not edited; a new ADR supersedes an old one.
 - **Comments: lean, never tutorial-style.** Comment only the *why* that the code cannot show:
   a non-obvious decision, a trap avoided, a deliberate deviation (e.g. lock order against deadlock,
   404 instead of 403, passing ids to avoid a stale persistence context). One or two lines; point to
@@ -104,7 +104,10 @@ Sub-packages inside a feature: `controller`, `service`, `domain`, `repository`, 
 - `LedgerReconciliationIntegrationTest` runs last (`@Order`, `junit-platform.properties`) and checks
   the whole database: any test data written with SQL must keep balances and ledger consistent
   (or run in a rolled-back transaction). Test classes run one at a time (ADR 22).
-- Run `./mvnw verify` before every commit; all tests must pass.
+- Run `./mvnw verify` before every commit; all tests must pass. `verify` also enforces the JaCoCo
+  coverage floor (90% lines, 80% branches; report in `target/site/jacoco/index.html`). CI runs the
+  same build plus `docker build` on every push to `main` (ADR 25).
+- Surefire's `argLine` must keep `@{argLine}` first, or the JaCoCo agent is dropped.
 
 ## Spring Boot 4 gotchas
 
@@ -144,13 +147,11 @@ Remote: `github.com/felipevelasque/digital-wallet` (private until Phase 1 is com
 | 8 | Idempotency (`Idempotency-Key`) | Done |
 | 9 | Paginated statement (keyset cursor) | Done |
 | 10 | Concurrency + reconciliation tests | Done |
-| 11 | 11a OpenAPI (done) · 11b Dockerfile + full Compose (done) · 11c CI, JaCoCo, Dependabot | In progress |
-| 12 | README with "Technical decisions" | |
+| 11 | OpenAPI, Dockerfile, full Compose, CI, JaCoCo, Dependabot | Done |
+| 12 | README with "Technical decisions" | Next |
 
 Design notes for the remaining steps (agreed, not yet implemented):
 
-- **Step 11c:** JaCoCo report. GitHub Actions running `./mvnw verify`. Dependabot for Maven, GitHub
-  Actions and Docker.
 - **Step 12:** README in English: overview, how to run, API examples, architecture, "Technical
   decisions" summarizing and linking the ADRs, known limitations.
 
