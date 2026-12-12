@@ -31,3 +31,4 @@ supersedes the old one, instead of an edit.
 | [0020](0020-idempotency-keys.md) | Idempotency keys stored in the same transaction | Accepted |
 | [0021](0021-keyset-pagination-for-statement.md) | Keyset (cursor) pagination for the account statement | Accepted |
 | [0022](0022-concurrency-and-reconciliation-tests.md) | Concurrency and reconciliation tests | Accepted |
+| [0023](0023-openapi-documentation.md) | Code-first OpenAPI documentation with springdoc | Accepted |

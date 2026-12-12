@@ -43,7 +43,7 @@ Package by feature, layers inside (ADR 3). Root package `com.felipevelasque.wall
 | `transfer` | `POST /api/v1/transfers` (CUSTOMER only, payee by e-mail or CPF/CNPJ), `GET /api/v1/transfers/{id}` (payer or payee only) |
 | `statement` | `GET /api/v1/accounts/me/statement` (keyset pagination, opaque cursor; ADR 21) |
 | `idempotency` | `Idempotency-Key` on money-moving POSTs: `IdempotencyService` (`MANDATORY`, package-private repository), table `idempotency_keys` |
-| `common` | `GlobalExceptionHandler`, domain exception base classes, `ClockConfig` |
+| `common` | `GlobalExceptionHandler`, domain exception base classes, `ClockConfig`, `OpenApiConfig` (springdoc; ADR 23) |
 
 Sub-packages inside a feature: `controller`, `service`, `domain`, `repository`, `dto`, `config`, created only when needed.
 
@@ -71,14 +71,15 @@ Sub-packages inside a feature: `controller`, `service`, `domain`, `repository`, 
   Never edit an applied migration; add a new one. Hibernate runs with `ddl-auto: validate`.
 - **IDs:** UUID v7 via `@UuidGenerator(style = VERSION_7)` (ADR 10).
 - **Security:** stateless JWT (HS256), deny by default. Public: `POST /api/v1/auth/register`,
-  `POST /api/v1/auth/login`, `/actuator/health`, `/error`. The current user comes from the token
+  `POST /api/v1/auth/login`, `/actuator/health`, `/error`, and the OpenAPI docs (`/v3/api-docs/**`,
+  `/swagger-ui/**`, `/swagger-ui.html`). The current user comes from the token
   (`@AuthenticationPrincipal Jwt`, `sub` = user id), never from an id in the URL. Roles claim
   `roles` maps to `ROLE_CUSTOMER` / `ROLE_MERCHANT`. Never log or return passwords, hashes or
   full CPFs (`Document.toString()` masks CPF).
 - **Time:** inject `java.time.Clock` instead of calling `Instant.now()` in new code.
 - **Every significant technical decision gets an ADR** in `docs/adr/` (Nygard format:
   Context, Decision, Alternatives considered, Consequences) plus a row in `docs/adr/README.md`.
-  ADRs 0001 to 0022 exist. Accepted ADRs are not edited; a new ADR supersedes an old one.
+  ADRs 0001 to 0023 exist. Accepted ADRs are not edited; a new ADR supersedes an old one.
 - **Comments: lean, never tutorial-style.** Comment only the *why* that the code cannot show:
   a non-obvious decision, a trap avoided, a deliberate deviation (e.g. lock order against deadlock,
   404 instead of 403, passing ids to avoid a stale persistence context). One or two lines; point to
@@ -115,6 +116,8 @@ Sub-packages inside a feature: `controller`, `service`, `domain`, `repository`, 
 - `HttpStatus.UNPROCESSABLE_CONTENT` (not `UNPROCESSABLE_ENTITY`).
 - API locale is fixed to English (`spring.web.locale`) so validation messages are identical everywhere.
 - Mockito runs as a `-javaagent` (surefire `argLine` in `pom.xml`).
+- springdoc's minor line follows Boot's (3.1.x ↔ Boot 4.1). New endpoints: declare 201 and error
+  codes with `@ApiResponse` (status + codes only; `OpenApiConfig` attaches the Problem schema).
 
 ## Git workflow
 
@@ -140,16 +143,15 @@ Remote: `github.com/felipevelasque/digital-wallet` (private until Phase 1 is com
 | 8 | Idempotency (`Idempotency-Key`) | Done |
 | 9 | Paginated statement (keyset cursor) | Done |
 | 10 | Concurrency + reconciliation tests | Done |
-| 11 | OpenAPI, Dockerfile, full Compose, CI, JaCoCo, Dependabot | Next |
+| 11 | 11a OpenAPI (done) · 11b Dockerfile + full Compose · 11c CI, JaCoCo, Dependabot | In progress |
 | 12 | README with "Technical decisions" | |
 
 Design notes for the remaining steps (agreed, not yet implemented):
 
-- **Step 11:** springdoc-openapi 3.x (check compatibility with Boot 4.1) with a bearer auth scheme;
-  permit `/swagger-ui/**` and `/v3/api-docs/**`. JaCoCo report. Multi-stage Dockerfile
-  (Temurin 21 JRE, non-root user). Compose with the API service (`depends_on` healthy postgres,
-  healthcheck on `/actuator/health`, `JWT_SECRET` from `.env`). GitHub Actions running
-  `./mvnw verify`. Dependabot for Maven, GitHub Actions and Docker.
+- **Step 11b:** multi-stage Dockerfile (Temurin 21 JRE, non-root user). Compose with the API service
+  (`depends_on` healthy postgres, healthcheck on `/actuator/health`, `JWT_SECRET` from `.env`).
+- **Step 11c:** JaCoCo report. GitHub Actions running `./mvnw verify`. Dependabot for Maven, GitHub
+  Actions and Docker.
 - **Step 12:** README in English: overview, how to run, API examples, architecture, "Technical
   decisions" summarizing and linking the ADRs, known limitations.
 
