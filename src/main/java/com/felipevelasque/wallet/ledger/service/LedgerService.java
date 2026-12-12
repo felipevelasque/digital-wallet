@@ -3,11 +3,15 @@ package com.felipevelasque.wallet.ledger.service;
 import com.felipevelasque.wallet.account.domain.Account;
 import com.felipevelasque.wallet.account.repository.AccountRepository;
 import com.felipevelasque.wallet.common.exception.ResourceNotFoundException;
+import com.felipevelasque.wallet.ledger.domain.LedgerEntry;
 import com.felipevelasque.wallet.ledger.domain.LedgerTransaction;
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,12 +27,14 @@ import org.springframework.transaction.annotation.Transactional;
 public class LedgerService {
 
     private final LedgerTransactionRepository transactionRepository;
+    private final LedgerEntryRepository entryRepository;
     private final AccountRepository accountRepository;
     private final Clock clock;
 
-    LedgerService(
-            LedgerTransactionRepository transactionRepository, AccountRepository accountRepository, Clock clock) {
+    LedgerService(LedgerTransactionRepository transactionRepository, LedgerEntryRepository entryRepository,
+            AccountRepository accountRepository, Clock clock) {
         this.transactionRepository = transactionRepository;
+        this.entryRepository = entryRepository;
         this.accountRepository = accountRepository;
         this.clock = clock;
     }
@@ -72,6 +78,17 @@ public class LedgerService {
     @Transactional(readOnly = true)
     public Optional<LedgerTransaction> findTransaction(UUID id) {
         return transactionRepository.findById(id);
+    }
+
+    @Transactional(readOnly = true)
+    public List<LedgerEntry> findLatestEntries(UUID accountId, int limit) {
+        return entryRepository.findLatest(accountId, Limit.of(limit));
+    }
+
+    /** Entries strictly older than the given position, newest first (keyset pagination, ADR 21). */
+    @Transactional(readOnly = true)
+    public List<LedgerEntry> findEntriesBefore(UUID accountId, Instant createdAt, long entryId, int limit) {
+        return entryRepository.findBefore(accountId, createdAt, entryId, Limit.of(limit));
     }
 
     private Account lock(UUID accountId) {

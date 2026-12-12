@@ -22,6 +22,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 /** Every error as Problem Details (RFC 9457) with a stable {@code code} and a {@code timestamp} (ADR 9). */
@@ -98,6 +99,22 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 .toList();
 
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, "Request has invalid fields.");
+        problem.setProperty("errors", errors);
+        return ResponseEntity.status(status).headers(headers).body(withExtras(problem, "VALIDATION_ERROR"));
+    }
+
+    /** Constraints on query parameters and headers, in the same shape as body validation errors. */
+    @Override
+    protected ResponseEntity<Object> handleHandlerMethodValidationException(
+            HandlerMethodValidationException ex, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+
+        List<FieldError> errors = ex.getParameterValidationResults().stream()
+                .flatMap(result -> result.getResolvableErrors().stream()
+                        .map(error -> new FieldError(
+                                result.getMethodParameter().getParameterName(), error.getDefaultMessage())))
+                .toList();
+
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, "Request has invalid parameters.");
         problem.setProperty("errors", errors);
         return ResponseEntity.status(status).headers(headers).body(withExtras(problem, "VALIDATION_ERROR"));
     }

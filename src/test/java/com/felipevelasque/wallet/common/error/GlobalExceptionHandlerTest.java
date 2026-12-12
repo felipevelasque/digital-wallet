@@ -7,6 +7,7 @@ import com.felipevelasque.wallet.common.exception.ConflictException;
 import com.felipevelasque.wallet.common.exception.InvalidRequestException;
 import com.felipevelasque.wallet.common.exception.ResourceNotFoundException;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Positive;
 import java.math.BigDecimal;
@@ -22,6 +23,7 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /** Security filters are off: this test is about the error format; authentication has its own tests. */
@@ -87,6 +89,17 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    void invalidQueryParameterBecomes400WithTheSameShape() {
+        MvcTestResult result = mvc.get().uri("/fake/param-validation?size=101").exchange();
+
+        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST).hasContentType(MediaType.APPLICATION_PROBLEM_JSON);
+        assertThat(result).bodyJson().extractingPath("$.code").isEqualTo("VALIDATION_ERROR");
+        assertThat(result).bodyJson().extractingPath("$.errors[0].field").isEqualTo("size");
+        assertThat(result).bodyJson().extractingPath("$.errors[0].message")
+                .isEqualTo("must be less than or equal to 100");
+    }
+
+    @Test
     void malformedJsonBecomes400() {
         MvcTestResult result = mvc.post().uri("/fake/validation")
                 .contentType(MediaType.APPLICATION_JSON)
@@ -145,6 +158,10 @@ class GlobalExceptionHandlerTest {
 
         @PostMapping("/fake/validation")
         void validation(@Valid @RequestBody FakeRequest request) {
+        }
+
+        @GetMapping("/fake/param-validation")
+        void paramValidation(@RequestParam @Max(100) int size) {
         }
 
         @GetMapping("/fake/unexpected")

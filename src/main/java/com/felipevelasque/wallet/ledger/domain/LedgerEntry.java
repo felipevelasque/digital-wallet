@@ -61,6 +61,10 @@ public class LedgerEntry {
         return id;
     }
 
+    public LedgerTransaction getTransaction() {
+        return transaction;
+    }
+
     public UUID getAccountId() {
         return accountId;
     }
