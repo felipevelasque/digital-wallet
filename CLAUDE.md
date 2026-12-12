@@ -78,7 +78,7 @@ Sub-packages inside a feature: `controller`, `service`, `domain`, `repository`, 
 - **Time:** inject `java.time.Clock` instead of calling `Instant.now()` in new code.
 - **Every significant technical decision gets an ADR** in `docs/adr/` (Nygard format:
   Context, Decision, Alternatives considered, Consequences) plus a row in `docs/adr/README.md`.
-  ADRs 0001 to 0021 exist. Accepted ADRs are not edited; a new ADR supersedes an old one.
+  ADRs 0001 to 0022 exist. Accepted ADRs are not edited; a new ADR supersedes an old one.
 - **Comments: lean, never tutorial-style.** Comment only the *why* that the code cannot show:
   a non-obvious decision, a trap avoided, a deliberate deviation (e.g. lock order against deadlock,
   404 instead of 403, passing ids to avoid a stale persistence context). One or two lines; point to
@@ -99,6 +99,9 @@ Sub-packages inside a feature: `controller`, `service`, `domain`, `repository`, 
 - `@WebMvcTest` slices must name their controllers (`@WebMvcTest(controllers = X.class)`),
   otherwise every controller loads and fails on missing services.
 - Test JWT key lives in `src/test/resources/application-test.yml`.
+- `LedgerReconciliationIntegrationTest` runs last (`@Order`, `junit-platform.properties`) and checks
+  the whole database: any test data written with SQL must keep balances and ledger consistent
+  (or run in a rolled-back transaction). Test classes run one at a time (ADR 22).
 - Run `./mvnw verify` before every commit; all tests must pass.
 
 ## Spring Boot 4 gotchas
@@ -136,16 +139,12 @@ Remote: `github.com/felipevelasque/digital-wallet` (private until Phase 1 is com
 | 7 | Transfer with pessimistic locking | Done |
 | 8 | Idempotency (`Idempotency-Key`) | Done |
 | 9 | Paginated statement (keyset cursor) | Done |
-| 10 | Concurrency + reconciliation tests | Next |
-| 11 | OpenAPI, Dockerfile, full Compose, CI, JaCoCo, Dependabot | |
+| 10 | Concurrency + reconciliation tests | Done |
+| 11 | OpenAPI, Dockerfile, full Compose, CI, JaCoCo, Dependabot | Next |
 | 12 | README with "Technical decisions" | |
 
 Design notes for the remaining steps (agreed, not yet implemented):
 
-- **Step 10:** ~100 concurrent transfers of 1.00 from an account holding 50.00 → exactly 50 succeed
-  and balances add up; crossed A→B / B→A transfers finish without deadlock; reconciliation: every
-  `accounts.balance` equals credits − debits in the ledger, and total debits equal total credits.
-  Use `ExecutorService` + `CountDownLatch`, calling the service layer.
 - **Step 11:** springdoc-openapi 3.x (check compatibility with Boot 4.1) with a bearer auth scheme;
   permit `/swagger-ui/**` and `/v3/api-docs/**`. JaCoCo report. Multi-stage Dockerfile
   (Temurin 21 JRE, non-root user). Compose with the API service (`depends_on` healthy postgres,
