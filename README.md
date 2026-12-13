@@ -296,10 +296,10 @@ Things deliberately left out of this version, and how they would be done:
   - [x] Transfer entity with a status machine (pending, authorized, completed, failed, reversed)
   - [ ] Reversals as reversing ledger transactions, started by the payee
   - [ ] Daily limits and business rules
-  - [ ] A small React + TypeScript front-end
-- **Phase 3:** outbox pattern publishing events to a message broker with a notification consumer,
-  a simulated external authorizer with timeouts and retries (Resilience4j), correlation IDs and
-  observability, a public deployment.
+  - [ ] Outbox pattern publishing transfer events to a message broker, with a notification consumer
+  - [ ] Observability: structured logs, correlation IDs, metrics, sensitive data masked in logs
+- **Phase 3:** a simulated external authorizer with timeouts and retries (Resilience4j), a public
+  deployment, and optionally a small React + TypeScript front-end.
 
 ## Tech stack
 

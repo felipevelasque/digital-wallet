@@ -154,19 +154,19 @@ never commit secrets or personal data; every commit is visible.
 
 ### Phase 2
 
+Reprioritized on 2026-12-12: back-end skills that fintech roles ask for (messaging, observability)
+come before the front-end, which moved to Phase 3 as optional.
+
 | # | Step | Status |
 |---|---|---|
 | 13 | Transfer entity with status machine (all five statuses; only COMPLETED reachable until Phase 3) | Done |
 | 14 | Reversal (`POST /api/v1/transfers/{id}/reversal`, started by the payee, reversing ledger transaction) | Next |
 | 15 | Daily limit and business rules | |
-| 16 | React + TypeScript + Vite front-end | |
-
-Transfer states (PENDING → AUTHORIZED → COMPLETED / FAILED / REVERSED), reversal via reversing
-ledger transaction, daily limit and business rules, lean React + TypeScript + Vite front-end
-(login, balance, statement, transfer).
+| 16 | Outbox pattern publishing transfer events to a message broker (Kafka or RabbitMQ, decided in an ADR) with a notification consumer | |
+| 17 | Observability: structured logs, correlation ID, Actuator metrics, CPF masked in logs | |
 
 ### Phase 3
 
-Outbox pattern publishing events to RabbitMQ or Kafka with a notification consumer; simulated
-external authorizer with timeout and retry (Resilience4j); correlation ID and Actuator;
-sensitive data (CPF) masked in logs; deployment with a public URL (only with the owner's OK).
+Simulated external authorizer with timeout and retry (Resilience4j), which makes PENDING,
+AUTHORIZED and FAILED reachable; deployment with a public URL (only with the owner's OK);
+optional lean React + TypeScript + Vite front-end (login, balance, statement, transfer).
