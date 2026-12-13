@@ -4,17 +4,19 @@
 ![Java 21](https://img.shields.io/badge/Java-21-blue)
 ![Spring Boot 4.2](https://img.shields.io/badge/Spring%20Boot-4.2-brightgreen)
 ![PostgreSQL 17](https://img.shields.io/badge/PostgreSQL-17-336791)
+![Apache Kafka 4.4](https://img.shields.io/badge/Apache%20Kafka-4.4-231F20)
 
 A digital wallet REST API, a "mini Pix": users register, deposit money and transfer it to each
 other by e-mail or CPF/CNPJ. It is small on purpose. The focus is on getting money right: a
-**double-entry ledger**, **concurrency that is tested**, **idempotent** money operations, and
+**double-entry ledger**, **concurrency that is tested**, **idempotent** money operations,
+**events published reliably** through a transactional outbox, and
 every significant decision recorded in an [ADR](docs/adr/README.md).
 
-**Stack:** Java 21 · Spring Boot 4.2 · Spring Security (JWT) · PostgreSQL 17 · Flyway ·
+**Stack:** Java 21 · Spring Boot 4.2 · Spring Security (JWT) · PostgreSQL 17 · Flyway · Kafka ·
 JUnit 5 · Testcontainers · Docker · GitHub Actions
 
-**Status:** Phase 1 (core API) complete · Phase 2 (transfer lifecycle, reversals, limits)
-in progress. See the [roadmap](#roadmap).
+**Status:** Phase 1 (core API) complete · Phase 2 (transfer lifecycle, reversals, limits,
+events) in progress. See the [roadmap](#roadmap).
 
 ## Where to look first
 
@@ -26,6 +28,7 @@ If you have five minutes, these files show the core of the project:
 | [`TransferConcurrencyIntegrationTest`](src/test/java/com/felipevelasque/wallet/transfer/TransferConcurrencyIntegrationTest.java) | 100 simultaneous transfers against a balance of 50: exactly 50 succeed |
 | [`IdempotencyService`](src/main/java/com/felipevelasque/wallet/idempotency/service/IdempotencyService.java) | Safe retries: the key and the operation commit in the same transaction |
 | [`V2__create_ledger.sql`](src/main/resources/db/migration/V2__create_ledger.sql) | Constraints and triggers that make the ledger append-only in the database itself |
+| [`OutboxRelay`](src/main/java/com/felipevelasque/wallet/outbox/service/OutboxRelay.java) | Events written in the transfer's own transaction, then published to Kafka at least once |
 | [`LedgerReconciliationIntegrationTest`](src/test/java/com/felipevelasque/wallet/ledger/LedgerReconciliationIntegrationTest.java) | Every balance must equal credits minus debits across the whole database |
 | [`docs/adr`](docs/adr/README.md) | Every significant decision, with the alternatives that were rejected |
 
@@ -42,6 +45,13 @@ If you have five minutes, these files show the core of the project:
   [22](docs/adr/0022-concurrency-and-reconciliation-tests.md))
 - **Idempotency keys.** A retried deposit or transfer never moves money twice, even when the
   duplicates arrive at the same time. ([ADR 20](docs/adr/0020-idempotency-keys.md))
+- **Reliable events with Kafka.** Every completed or reversed transfer writes an event in the same
+  transaction (transactional outbox); a relay publishes it to Kafka, and a notification consumer
+  handles each event once even when it is delivered twice, with a dead letter topic for bad
+  records. A Kafka outage delays notifications but never blocks or loses a transfer.
+  ([ADR 30](docs/adr/0030-kafka-as-message-broker.md),
+  [31](docs/adr/0031-transactional-outbox.md),
+  [32](docs/adr/0032-idempotent-consumer-and-dead-letter-topic.md))
 - **Reconciliation.** A test checks the whole database after the suite: every balance equals
   credits minus debits, and total debits equal total credits.
 - **Stateless JWT security**, deny by default, no IDOR: the current user always comes from the
@@ -58,7 +68,7 @@ cp .env.example .env
 ```
 
 Set `JWT_SECRET` in `.env` to a random key, for example the output of `openssl rand -base64 32`.
-Then start the API and its database:
+Then start the API, its database and Kafka:
 
 ```bash
 docker compose up -d --build
@@ -75,10 +85,10 @@ Stop with `docker compose down` (add `-v` to delete the data).
 
 ### Running from the source
 
-Requirements: Java 21 and Docker (for PostgreSQL and the tests).
+Requirements: Java 21 and Docker (for PostgreSQL, Kafka and the tests).
 
 ```bash
-docker compose up -d postgres
+docker compose up -d postgres kafka
 ```
 
 ```bash
@@ -89,8 +99,8 @@ docker compose up -d postgres
 java -jar target/digital-wallet-0.0.1-SNAPSHOT.jar
 ```
 
-`./mvnw verify` runs the unit and integration tests against a real PostgreSQL started by
-Testcontainers, and fails if line coverage drops below 90% (report in
+`./mvnw verify` runs the unit and integration tests against a real PostgreSQL and a real Kafka
+started by Testcontainers, and fails if line coverage drops below 90% (report in
 `target/site/jacoco/index.html`).
 
 ## Using the API
@@ -192,7 +202,9 @@ com.felipevelasque.wallet
 ├── transfer     transfers between users and their status machine
 ├── statement    paginated account statement
 ├── idempotency  Idempotency-Key handling
-└── common       error handling, clock, OpenAPI
+├── outbox       transactional outbox and the relay that publishes it to Kafka
+├── notification Kafka consumer that turns transfer events into notifications
+└── common       error handling, clock, OpenAPI, Kafka
 ```
 
 Business rules live in domain classes (`Account.debit`, `Document`, `LedgerTransaction`,
@@ -221,9 +233,29 @@ sequenceDiagram
         L->>DB: debit payer, credit payee (balance check)
         L->>DB: insert ledger transaction + DEBIT + CREDIT
         T->>DB: insert transfer (COMPLETED, linked to the ledger transaction)
+        T->>DB: insert outbox event transfer.completed.v1
         T->>I: store response with the key
         T-->>C: 201 Created
     end
+```
+
+After the commit, outside the request:
+
+```mermaid
+sequenceDiagram
+    participant R as OutboxRelay
+    participant DB as PostgreSQL
+    participant K as Kafka
+    participant N as Notification consumer
+    loop every 500 ms
+        R->>DB: lock pending events (FOR UPDATE SKIP LOCKED)
+        R->>K: send, key = transfer id
+        K-->>R: ack (acks=all)
+        R->>DB: mark published, commit
+    end
+    K->>N: transfer.completed.v1
+    N->>DB: claim event id + insert notification (one transaction)
+    Note over N,DB: a redelivered event finds its id claimed and is skipped
 ```
 
 ## Technical decisions
@@ -248,6 +280,9 @@ in [docs/adr](docs/adr/README.md); the main ones:
 | Transfer status machine apart from the ledger | Statuses change; the ledger never does. Allowed transitions live in the domain and are guarded again by database constraints | [27](docs/adr/0027-transfer-entity-and-status-machine.md) |
 | Reversal as a new ledger transaction, transfer row locked | The original is never edited; two simultaneous reversals of one transfer let exactly one through, proven by a test that fails without the lock | [28](docs/adr/0028-transfer-reversal-with-row-lock.md) |
 | Daily limit in a locked row per account and day | Concurrent transfers cannot both fit in what is left; the day turns at midnight in São Paulo, not UTC | [29](docs/adr/0029-daily-transfer-limit.md) |
+| Kafka as the message broker | A replayable log, ordered per transfer by the message key; what fintechs use | [30](docs/adr/0030-kafka-as-message-broker.md) |
+| Transactional outbox with a polling publisher | The event commits with the transfer, so it is never lost nor sent for a rolled-back transfer | [31](docs/adr/0031-transactional-outbox.md) |
+| Idempotent consumer and dead letter topic | At-least-once delivery handled once; a bad record goes aside instead of blocking its partition | [32](docs/adr/0032-idempotent-consumer-and-dead-letter-topic.md) |
 | Concurrency and reconciliation tests | The locking and ledger guarantees are executable claims, and the tests were shown to fail when the guarantees were removed | [22](docs/adr/0022-concurrency-and-reconciliation-tests.md) |
 
 ## Tests
@@ -271,6 +306,9 @@ in [docs/adr](docs/adr/README.md); the main ones:
   assertThat(balanceOf(payee)).isEqualByComparingTo("50.00");
   ```
 
+- **Messaging tests** against a real Kafka: an event is recorded only when the transfer commits,
+  a replayed request records none, the relay publishes, a duplicate delivery creates one
+  notification, and a malformed record lands in the dead letter topic.
 - **Reconciliation** runs last and checks the whole database in plain SQL.
 - **CI** (GitHub Actions) runs everything on every push, enforces 90% line / 80% branch coverage
   and builds the Docker image ([ADR 25](docs/adr/0025-ci-coverage-and-dependency-updates.md)).
@@ -290,6 +328,10 @@ Things deliberately left out of this version, and how they would be done:
   reversals per transfer and one more status.
 - **One daily limit for everyone:** no Pix nighttime limit (R$ 1,000 from 20:00 to 06:00) and no
   per-customer limits, which would need their own buckets and rules for when changes apply.
+- **Notifications are stored, not sent:** a real consumer would call a push or e-mail provider,
+  and there is no endpoint to read them yet.
+- **Outbox and processed events are never cleaned up:** a scheduled job would delete published
+  events and processed ids after a retention period.
 - **Idempotency keys never expire:** a scheduled job would delete keys older than 24 hours.
 - **Reconciliation only in tests:** in production it would be a nightly, incremental job on a
   read replica, with alerts.
@@ -304,7 +346,7 @@ Things deliberately left out of this version, and how they would be done:
   - [x] Transfer entity with a status machine (pending, authorized, completed, failed, reversed)
   - [x] Reversals as reversing ledger transactions, started by the payee
   - [x] Daily limits and business rules
-  - [ ] Outbox pattern publishing transfer events to a message broker, with a notification consumer
+  - [x] Outbox pattern publishing transfer events to Kafka, with an idempotent notification consumer
   - [ ] Observability: structured logs, correlation IDs, metrics, sensitive data masked in logs
 - **Phase 3:** a simulated external authorizer with timeouts and retries (Resilience4j), a public
   deployment, and optionally a small React + TypeScript front-end.
@@ -312,5 +354,5 @@ Things deliberately left out of this version, and how they would be done:
 ## Tech stack
 
 Java 21 · Spring Boot 4.2 (Spring Framework 7.1, Hibernate 7, Spring Security 7) · PostgreSQL 17 ·
-Flyway · springdoc-openapi · JUnit 5, Mockito, AssertJ, Testcontainers · JaCoCo · Docker and
+Flyway · Apache Kafka (KRaft) · springdoc-openapi · JUnit 5, Mockito, AssertJ, Testcontainers · JaCoCo · Docker and
 Docker Compose · GitHub Actions · Dependabot

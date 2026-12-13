@@ -1,6 +1,6 @@
-# The whole stack: API + PostgreSQL (ADR 24). Needs a .env with JWT_SECRET (see .env.example).
+# The whole stack: API + PostgreSQL + Kafka (ADRs 24, 30). Needs a .env with JWT_SECRET (see .env.example).
 # Start everything:      docker compose up -d --build     (API on http://localhost:8080)
-# Database only (IDE):   docker compose up -d postgres
+# Dependencies (IDE):    docker compose up -d postgres kafka
 # Stop:                  docker compose down              (data is kept in the volume)
 # Reset:                 docker compose down -v           (deletes the volume and its data)
 
@@ -25,6 +25,38 @@ services:
       timeout: 3s
       retries: 10
 
+  # Single node in KRaft mode: broker and controller in one process, no ZooKeeper (ADR 30).
+  kafka:
+    image: apache/kafka:4.4.0
+    container_name: wallet-kafka
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      # Two client listeners: "kafka:29092" for containers on the Compose network, "localhost:9092"
+      # for the API run from the IDE. Each client connects to the address it is given back.
+      KAFKA_LISTENERS: INTERNAL://:29092,EXTERNAL://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:29092,EXTERNAL://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      # One broker cannot hold more than one copy of Kafka's internal topics.
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      # Topics are declared by the application; a typo must not create a new one.
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    ports:
+      - "9092:9092"
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+
   api:
     build: .
     image: digital-wallet:local
@@ -33,11 +65,14 @@ services:
       # "healthy", not just "started": Flyway would fail against a database still booting.
       postgres:
         condition: service_healthy
+      kafka:
+        condition: service_healthy
     environment:
       # "postgres" is the service name on the Compose network; localhost would be the API container itself.
       DB_URL: jdbc:postgresql://postgres:5432/wallet
       DB_USER: wallet
       DB_PASSWORD: wallet
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       # Required: Compose stops with this message instead of starting an API that would refuse to boot.
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env (see .env.example)}
     ports:
@@ -46,3 +81,4 @@ services:
 
 volumes:
   postgres-data:
+  kafka-data:

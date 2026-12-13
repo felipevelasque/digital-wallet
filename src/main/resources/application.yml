@@ -16,6 +16,23 @@ spring:
     locale: en
     locale-resolver: fixed
 
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      # Already the defaults since Kafka 3, kept explicit: the broker confirms only after every
+      # in-sync replica has the event, and a retried send is neither duplicated nor reordered.
+      acks: all
+      properties:
+        enable.idempotence: true
+        # Fail fast while Kafka is down: the outbox relay holds row locks while it waits, and the
+        # events are safe in the database anyway. Delivery gives up before the relay's send-timeout.
+        max.block.ms: 5000
+        request.timeout.ms: 5000
+        delivery.timeout.ms: 10000
+    consumer:
+      # A new consumer group starts from the oldest event instead of skipping what it missed.
+      auto-offset-reset: earliest
+
   jpa:
     # Flyway owns the schema; Hibernate only checks the entities match it.
     hibernate:
@@ -35,6 +52,12 @@ app:
     # Same as the largest single transfer; Pix banks set their own (ADR 29).
     daily-limit: 10000.00
     zone: America/Sao_Paulo
+
+  outbox:
+    relay:
+      interval: 500ms
+      batch-size: 100
+      send-timeout: 15s
 
 springdoc:
   # Without it every response is documented as */*; the API only speaks JSON.

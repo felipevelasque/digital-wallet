@@ -14,7 +14,7 @@ Everything in the repository is in **English**: code, comments, SQL, commits, do
 ## Stack
 
 Java 21 · Spring Boot 4.2.0 (Spring Framework 7.1, Hibernate 7, Jackson 3, Spring Security 7) ·
-Maven Wrapper · PostgreSQL 17 · Flyway · JUnit 5 + Mockito + AssertJ · Testcontainers 2 ·
+Maven Wrapper · PostgreSQL 17 · Flyway · Apache Kafka 4.4 (KRaft) · JUnit 5 + Mockito + AssertJ · Testcontainers 2 ·
 Docker Compose. No Lombok, no MapStruct (explicit code on purpose).
 
 ## Commands
@@ -22,7 +22,7 @@ Docker Compose. No Lombok, no MapStruct (explicit code on purpose).
 ```bash
 export JAVA_HOME=$(/usr/libexec/java_home -v 21)   # macOS; the default JDK on this machine is 26
 ./mvnw verify                                        # build + all tests (Docker must be running)
-docker compose up -d postgres                        # only PostgreSQL on localhost:5432 (db/user/pass: wallet)
+docker compose up -d postgres kafka                  # PostgreSQL on localhost:5432 (db/user/pass: wallet), Kafka on localhost:9092
 java -jar target/digital-wallet-0.0.1-SNAPSHOT.jar   # run from the repo root so .env is found
 docker compose up -d --build                         # whole stack in containers, API on localhost:8080
 ```
@@ -41,10 +41,12 @@ Package by feature, layers inside (ADR 3). Root package `com.felipevelasque.wall
 | `account` | `Account` entity (materialized balance), `GET /api/v1/accounts/me` |
 | `ledger` | `LedgerTransaction`, `LedgerEntry` (`@Immutable`), `LedgerService` (`MANDATORY`, the only writer of entries and balances; its repository is package-private) |
 | `deposit` | `POST /api/v1/deposits` (simulated cash-in from SYSTEM) |
-| `transfer` | `Transfer` entity with status machine (`TransferStatus`, ADR 27; table `transfers`, linked to its ledger transaction), `POST /api/v1/transfers` (CUSTOMER only, payee by e-mail or CPF/CNPJ), `GET /api/v1/transfers/{id}` (payer or payee only), `POST /api/v1/transfers/{id}/reversal` (payee only, 90 days, transfer row locked before the accounts; ADR 28), daily limit (`DailyTransferUsage`, `GET /api/v1/transfers/daily-limit`, `app.transfer.*`; ADR 29) |
+| `transfer` | events `TransferCompleted` / `TransferReversed` (`transfer.event`, topic `wallet.transfer-events`, key = transfer id; ADR 30), `Transfer` entity with status machine (`TransferStatus`, ADR 27; table `transfers`, linked to its ledger transaction), `POST /api/v1/transfers` (CUSTOMER only, payee by e-mail or CPF/CNPJ), `GET /api/v1/transfers/{id}` (payer or payee only), `POST /api/v1/transfers/{id}/reversal` (payee only, 90 days, transfer row locked before the accounts; ADR 28), daily limit (`DailyTransferUsage`, `GET /api/v1/transfers/daily-limit`, `app.transfer.*`; ADR 29) |
 | `statement` | `GET /api/v1/accounts/me/statement` (keyset pagination, opaque cursor; ADR 21) |
 | `idempotency` | `Idempotency-Key` on money-moving POSTs: `IdempotencyService` (`MANDATORY`, package-private repository), table `idempotency_keys` |
-| `common` | `GlobalExceptionHandler`, domain exception base classes, `ClockConfig`, `OpenApiConfig` (springdoc; ADR 23) |
+| `outbox` | `OutboxService` (`MANDATORY`, package-private repository), `IntegrationEvent`, `OutboxRelay` (polling publisher, `FOR UPDATE SKIP LOCKED`, `app.outbox.relay.*`); table `outbox_events` (ADR 31) |
+| `notification` | Kafka consumer of `wallet.transfer-events` (group `notification-service`), idempotent via `processed_events`, DLT `wallet.transfer-events.DLT` (ADR 32); table `notifications` |
+| `common` | `GlobalExceptionHandler`, domain exception base classes, `ClockConfig`, `OpenApiConfig` (springdoc; ADR 23), `KafkaConfig` (silent producer listener; ADR 30) |
 
 Sub-packages inside a feature: `controller`, `service`, `domain`, `repository`, `dto`, `config`, created only when needed.
 
@@ -73,6 +75,11 @@ Sub-packages inside a feature: `controller`, `service`, `domain`, `repository`, 
 - **Idempotency:** every new money-moving POST takes the `Idempotency-Key` header and runs its work
   through `IdempotencyService.execute(...)` inside the service's `@Transactional` method, so the key
   and the operation commit together (ADR 20). Tests send `UUID.randomUUID()` as the key.
+- **Events:** a change other services must hear about records an `IntegrationEvent` through
+  `OutboxService.record(...)` inside its own transaction, never by calling `KafkaTemplate`
+  directly (ADR 31). Event types are versioned (`transfer.completed.v1`); an incompatible change
+  is a new version. Every consumer is idempotent: claim the `event-id` header in
+  `processed_events` in the same transaction as its work (ADR 32).
 - **Schema only via Flyway** (`src/main/resources/db/migration`, `V<n>__description.sql`).
   Never edit an applied migration; add a new one. Hibernate runs with `ddl-auto: validate`.
 - **IDs:** UUID v7 via `@UuidGenerator(style = VERSION_7)` (ADR 10).
@@ -85,7 +92,7 @@ Sub-packages inside a feature: `controller`, `service`, `domain`, `repository`, 
 - **Time:** inject `java.time.Clock` instead of calling `Instant.now()` in new code.
 - **Every significant technical decision gets an ADR** in `docs/adr/` (Nygard format:
   Context, Decision, Alternatives considered, Consequences) plus a row in `docs/adr/README.md`.
-  ADRs 0001 to 0029 exist. Accepted ADRs are not edited; a new ADR supersedes an old one.
+  ADRs 0001 to 0032 exist. Accepted ADRs are not edited; a new ADR supersedes an old one.
 - **Comments: lean, never tutorial-style.** Comment only the *why* that the code cannot show:
   a non-obvious decision, a trap avoided, a deliberate deviation (e.g. lock order against deadlock,
   404 instead of 403, passing ids to avoid a stale persistence context). One or two lines; point to
@@ -97,9 +104,11 @@ Sub-packages inside a feature: `controller`, `service`, `domain`, `repository`, 
 
 - Unit tests: plain JUnit for domain classes; Mockito (`@ExtendWith(MockitoExtension.class)`) for services.
 - Integration tests: annotate with `@IntegrationTest` (`support/IntegrationTest`: `@SpringBootTest`
-  + `@AutoConfigureMockMvc` + Testcontainers + profile `test`). Always use exactly this annotation
+  + `@AutoConfigureMockMvc` + Testcontainers PostgreSQL and Kafka + profile `test`). Always use exactly this annotation
   so the Spring context and the PostgreSQL container are created once and shared.
 - Use `MockMvcTester` (AssertJ style) for HTTP assertions.
+- Asynchronous results (relay, consumer) are awaited with Awaitility, never `Thread.sleep`.
+  `support/TestMoney` deposits, transfers and reverses through the API.
 - The ledger cannot be cleaned between tests (append-only). Every test creates **unique data**:
   `TestDocuments.randomCpf()/randomCnpj()`, `TestUsers.customer(mvc)/merchant(mvc)` (register +
   login through the API, returns ids and a bearer token).
@@ -166,8 +175,8 @@ come before the front-end, which moved to Phase 3 as optional.
 | 13 | Transfer entity with status machine (all five statuses; only COMPLETED reachable until Phase 3) | Done |
 | 14 | Reversal (`POST /api/v1/transfers/{id}/reversal`, started by the payee, reversing ledger transaction) | Done |
 | 15 | Daily limit and business rules | Done |
-| 16 | Outbox pattern publishing transfer events to a message broker (Kafka or RabbitMQ, decided in an ADR) with a notification consumer | Next |
-| 17 | Observability: structured logs, correlation ID, Actuator metrics, CPF masked in logs | |
+| 16 | Outbox pattern publishing transfer events to Kafka with an idempotent notification consumer (ADRs 30-32) | Done |
+| 17 | Observability: structured logs, correlation ID, Actuator metrics, CPF masked in logs | Next |
 
 ### Phase 3
 

@@ -6,10 +6,13 @@ import com.felipevelasque.wallet.idempotency.service.IdempotencyService;
 import com.felipevelasque.wallet.idempotency.service.IdempotentResult;
 import com.felipevelasque.wallet.ledger.domain.LedgerTransaction;
 import com.felipevelasque.wallet.ledger.service.LedgerService;
+import com.felipevelasque.wallet.outbox.service.OutboxService;
 import com.felipevelasque.wallet.transfer.domain.SelfTransferException;
 import com.felipevelasque.wallet.transfer.domain.Transfer;
 import com.felipevelasque.wallet.transfer.dto.TransferRequest;
 import com.felipevelasque.wallet.transfer.dto.TransferResponse;
+import com.felipevelasque.wallet.transfer.event.TransferCompleted;
+import com.felipevelasque.wallet.transfer.event.TransferReversed;
 import com.felipevelasque.wallet.transfer.repository.TransferRepository;
 import com.felipevelasque.wallet.user.domain.Document;
 import com.felipevelasque.wallet.user.domain.User;
@@ -30,17 +33,20 @@ public class TransferService {
     private final IdempotencyService idempotencyService;
     private final TransferRepository transferRepository;
     private final DailyLimitService dailyLimitService;
+    private final OutboxService outboxService;
     private final Clock clock;
 
     public TransferService(UserRepository userRepository, AccountRepository accountRepository,
             LedgerService ledgerService, IdempotencyService idempotencyService,
-            TransferRepository transferRepository, DailyLimitService dailyLimitService, Clock clock) {
+            TransferRepository transferRepository, DailyLimitService dailyLimitService, OutboxService outboxService,
+            Clock clock) {
         this.userRepository = userRepository;
         this.accountRepository = accountRepository;
         this.ledgerService = ledgerService;
         this.idempotencyService = idempotencyService;
         this.transferRepository = transferRepository;
         this.dailyLimitService = dailyLimitService;
+        this.outboxService = outboxService;
         this.clock = clock;
     }
 
@@ -71,7 +77,9 @@ public class TransferService {
         LedgerTransaction transaction =
                 ledgerService.transfer(payerAccountId, payeeAccountId, transfer.getAmount(), transfer.getDescription());
         transfer.complete(transaction.getId(), clock.instant());
-        return TransferResponse.from(transferRepository.save(transfer));
+        Transfer saved = transferRepository.save(transfer);
+        outboxService.record(TransferCompleted.of(saved));
+        return TransferResponse.from(saved);
     }
 
     @Transactional
@@ -95,6 +103,7 @@ public class TransferService {
         LedgerTransaction reversal = ledgerService.reverse(transfer.getPayeeAccountId(), transfer.getPayerAccountId(),
                 transfer.getAmount(), transfer.getDescription());
         transfer.reverse(reversal.getId(), clock.instant());
+        outboxService.record(TransferReversed.of(transfer));
         return TransferResponse.from(transfer);
     }
 
