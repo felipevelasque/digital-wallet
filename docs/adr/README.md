@@ -38,3 +38,6 @@ supersedes the old one, instead of an edit.
 | [0027](0027-transfer-entity-and-status-machine.md) | Transfer entity with a status machine, separate from the ledger | Accepted |
 | [0028](0028-transfer-reversal-with-row-lock.md) | Transfer reversal, guarded by a pessimistic lock on the transfer | Accepted |
 | [0029](0029-daily-transfer-limit.md) | Daily transfer limit with a locked usage row per account and day | Accepted |
+| [0030](0030-kafka-as-message-broker.md) | Apache Kafka as the message broker | Accepted |
+| [0031](0031-transactional-outbox.md) | Transactional outbox with a polling publisher | Accepted |
+| [0032](0032-idempotent-consumer-and-dead-letter-topic.md) | Idempotent consumer and dead letter topic | Accepted |
