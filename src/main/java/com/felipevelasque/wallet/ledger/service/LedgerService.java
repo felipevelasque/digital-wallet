@@ -54,15 +54,26 @@ public class LedgerService {
         return transaction;
     }
 
+    public LedgerTransaction transfer(UUID sourceAccountId, UUID destinationAccountId, BigDecimal amount,
+            String description) {
+        return moveBetweenUsers(
+                LedgerTransaction.transfer(sourceAccountId, destinationAccountId, amount, description, clock.instant()));
+    }
+
+    /** The caller passes the original payee as source and the original payer as destination. */
+    public LedgerTransaction reverse(UUID sourceAccountId, UUID destinationAccountId, BigDecimal amount,
+            String description) {
+        return moveBetweenUsers(
+                LedgerTransaction.reversal(sourceAccountId, destinationAccountId, amount, description, clock.instant()));
+    }
+
     /**
      * Locks in ascending id order whatever the direction, so A→B and B→A cannot deadlock (ADR 18).
      * The transaction is built first, so invalid input never holds a lock.
      */
-    public LedgerTransaction transfer(UUID sourceAccountId, UUID destinationAccountId, BigDecimal amount,
-            String description) {
-        LedgerTransaction transaction =
-                LedgerTransaction.transfer(sourceAccountId, destinationAccountId, amount, description, clock.instant());
-
+    private LedgerTransaction moveBetweenUsers(LedgerTransaction transaction) {
+        UUID sourceAccountId = transaction.getSourceAccountId();
+        UUID destinationAccountId = transaction.getDestinationAccountId();
         boolean sourceFirst = sourceAccountId.compareTo(destinationAccountId) < 0;
         Account first = lock(sourceFirst ? sourceAccountId : destinationAccountId);
         Account second = lock(sourceFirst ? destinationAccountId : sourceAccountId);

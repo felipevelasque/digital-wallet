@@ -10,7 +10,7 @@ import java.util.UUID;
 
 /**
  * No counterparty data: details of a transfer come from {@code GET /api/v1/transfers/{transferId}},
- * which checks access. {@code transferId} is null for deposits.
+ * which checks access. {@code transferId} is set for transfers and their reversals, null for deposits.
  */
 public record StatementEntryResponse(
         UUID transactionId, UUID transferId, LedgerTransactionType type, EntryDirection direction,

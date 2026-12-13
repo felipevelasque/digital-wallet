@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.felipevelasque.wallet.common.exception.BusinessRuleException;
 import com.felipevelasque.wallet.common.exception.ConflictException;
+import com.felipevelasque.wallet.common.exception.ForbiddenException;
 import com.felipevelasque.wallet.common.exception.InvalidRequestException;
 import com.felipevelasque.wallet.common.exception.ResourceNotFoundException;
 import jakarta.validation.Valid;
@@ -61,6 +62,14 @@ class GlobalExceptionHandlerTest {
 
         assertThat(result).hasStatus(HttpStatus.CONFLICT);
         assertThat(result).bodyJson().extractingPath("$.code").isEqualTo("EMAIL_ALREADY_REGISTERED");
+    }
+
+    @Test
+    void forbiddenBecomes403() {
+        MvcTestResult result = mvc.get().uri("/fake/forbidden").exchange();
+
+        assertThat(result).hasStatus(HttpStatus.FORBIDDEN).hasContentType(MediaType.APPLICATION_PROBLEM_JSON);
+        assertThat(result).bodyJson().extractingPath("$.code").isEqualTo("ONLY_PAYEE_CAN_REVERSE");
     }
 
     @Test
@@ -150,6 +159,11 @@ class GlobalExceptionHandlerTest {
         @GetMapping("/fake/conflict")
         void conflict() {
             throw new ConflictException("EMAIL_ALREADY_REGISTERED", "E-mail already registered.");
+        }
+
+        @GetMapping("/fake/forbidden")
+        void forbidden() {
+            throw new ForbiddenException("ONLY_PAYEE_CAN_REVERSE", "Only the payee can reverse a transfer.");
         }
 
         @GetMapping("/fake/business-rule")

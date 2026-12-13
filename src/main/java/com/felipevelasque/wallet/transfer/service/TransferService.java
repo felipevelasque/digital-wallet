@@ -15,6 +15,7 @@ import com.felipevelasque.wallet.user.domain.Document;
 import com.felipevelasque.wallet.user.domain.User;
 import com.felipevelasque.wallet.user.repository.UserRepository;
 import java.time.Clock;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -69,6 +70,30 @@ public class TransferService {
         return TransferResponse.from(transferRepository.save(transfer));
     }
 
+    @Transactional
+    public IdempotentResult<TransferResponse> reverse(UUID userId, String idempotencyKey, UUID transferId) {
+        return idempotencyService.execute(userId, idempotencyKey, "transfer-reversal",
+                Map.of("transferId", transferId), TransferResponse.class, () -> undo(userId, transferId));
+    }
+
+    /**
+     * Two reversals of one transfer are expected (double click, two devices), so the transfer row is
+     * locked: the second waits, then finds REVERSED. Lock order is always this transfer first, then
+     * both accounts in ascending id order inside the ledger, so it cannot deadlock (ADR 28).
+     */
+    private TransferResponse undo(UUID userId, UUID transferId) {
+        UUID accountId = accountIdOf(userId);
+        Transfer transfer = transferRepository.findByIdForUpdate(transferId)
+                .filter(found -> found.involves(accountId))
+                .orElseThrow(TransferService::transferNotFound);
+        transfer.checkReversibleBy(accountId, clock.instant());
+
+        LedgerTransaction reversal = ledgerService.reverse(transfer.getPayeeAccountId(), transfer.getPayerAccountId(),
+                transfer.getAmount(), transfer.getDescription());
+        transfer.reverse(reversal.getId(), clock.instant());
+        return TransferResponse.from(transfer);
+    }
+
     /** Anyone but the payer and the payee gets 404, not 403: a 403 would confirm the id exists. */
     @Transactional(readOnly = true)
     public TransferResponse getTransfer(UUID userId, UUID transferId) {
@@ -76,7 +101,11 @@ public class TransferService {
         return transferRepository.findById(transferId)
                 .filter(transfer -> transfer.involves(accountId))
                 .map(TransferResponse::from)
-                .orElseThrow(() -> new ResourceNotFoundException("TRANSFER_NOT_FOUND", "Transfer not found."));
+                .orElseThrow(TransferService::transferNotFound);
+    }
+
+    private static ResourceNotFoundException transferNotFound() {
+        return new ResourceNotFoundException("TRANSFER_NOT_FOUND", "Transfer not found.");
     }
 
     private Optional<UUID> findPayee(String payee) {

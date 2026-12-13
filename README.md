@@ -174,6 +174,7 @@ Errors use Problem Details ([RFC 9457](https://www.rfc-editor.org/rfc/rfc9457)) 
 | `POST` | `/api/v1/deposits` | token | Simulated deposit, up to 10,000.00 |
 | `POST` | `/api/v1/transfers` | customer | Transfer to an e-mail or CPF/CNPJ |
 | `GET` | `/api/v1/transfers/{id}` | token | A transfer, visible to its payer and payee only |
+| `POST` | `/api/v1/transfers/{id}/reversal` | token | Full reversal by the payee, up to 90 days |
 
 ## Architecture
 
@@ -244,6 +245,7 @@ in [docs/adr](docs/adr/README.md); the main ones:
 | Idempotency keys in the same transaction | The key and the transfer commit or roll back together; no second store to disagree with | [20](docs/adr/0020-idempotency-keys.md) |
 | Keyset (cursor) pagination for the statement | Stable pages while new entries arrive; same cost at any depth | [21](docs/adr/0021-keyset-pagination-for-statement.md) |
 | Transfer status machine apart from the ledger | Statuses change; the ledger never does. Allowed transitions live in the domain and are guarded again by database constraints | [27](docs/adr/0027-transfer-entity-and-status-machine.md) |
+| Reversal as a new ledger transaction, transfer row locked | The original is never edited; two simultaneous reversals of one transfer let exactly one through, proven by a test that fails without the lock | [28](docs/adr/0028-transfer-reversal-with-row-lock.md) |
 | Concurrency and reconciliation tests | The locking and ledger guarantees are executable claims, and the tests were shown to fail when the guarantees were removed | [22](docs/adr/0022-concurrency-and-reconciliation-tests.md) |
 
 ## Tests
@@ -282,6 +284,8 @@ Things deliberately left out of this version, and how they would be done:
 - **No rate limiting:** login and payee lookup can be brute-forced; an API gateway or Bucket4j
   would limit them. The payee lookup also reveals whether a key exists, as Pix does, which would
   need anti-fraud rules.
+- **Full reversals only:** Pix also allows partial refunds, which would need the sum of the
+  reversals per transfer and one more status.
 - **Idempotency keys never expire:** a scheduled job would delete keys older than 24 hours.
 - **Reconciliation only in tests:** in production it would be a nightly, incremental job on a
   read replica, with alerts.
@@ -294,7 +298,7 @@ Things deliberately left out of this version, and how they would be done:
 
 - **Phase 2 (in progress):**
   - [x] Transfer entity with a status machine (pending, authorized, completed, failed, reversed)
-  - [ ] Reversals as reversing ledger transactions, started by the payee
+  - [x] Reversals as reversing ledger transactions, started by the payee
   - [ ] Daily limits and business rules
   - [ ] Outbox pattern publishing transfer events to a message broker, with a notification consumer
   - [ ] Observability: structured logs, correlation IDs, metrics, sensitive data masked in logs

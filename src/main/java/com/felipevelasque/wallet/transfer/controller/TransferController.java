@@ -58,6 +58,26 @@ public class TransferController {
         return ResponseEntity.created(location).headers(IdempotencyHeaders.of(result)).body(result.response());
     }
 
+    /** No role check: merchants refund too, and only the payee may reverse (checked in the domain). */
+    @PostMapping("/{id}/reversal")
+    @ApiResponse(responseCode = "200", description = "Transfer reversed: the money went back to the payer.",
+            headers = @Header(name = IdempotencyHeaders.REPLAYED, description = "true when this is a replay of an earlier response."))
+    @ApiResponse(responseCode = "400", description = "IDEMPOTENCY_KEY_REQUIRED, INVALID_IDEMPOTENCY_KEY")
+    @ApiResponse(responseCode = "403", description = "ONLY_PAYEE_CAN_REVERSE")
+    @ApiResponse(responseCode = "404", description = "TRANSFER_NOT_FOUND: also for transfers of other users.")
+    @ApiResponse(responseCode = "409", description = "INVALID_TRANSFER_STATUS: already reversed, or not completed.")
+    @ApiResponse(responseCode = "422", description = "INSUFFICIENT_BALANCE, REVERSAL_WINDOW_EXPIRED, IDEMPOTENCY_KEY_REUSED")
+    @ApiResponse(responseCode = "503", description = "ACCOUNT_BUSY: lock not acquired in 3 s; retry after Retry-After.")
+    public ResponseEntity<TransferResponse> reverse(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable UUID id,
+            @Parameter(required = true, description = "A fresh UUID per operation; resending it replays the first response (ADR 20).")
+            @RequestHeader(name = IdempotencyKey.HEADER, required = false) String idempotencyKey) {
+        IdempotentResult<TransferResponse> result =
+                transferService.reverse(UUID.fromString(jwt.getSubject()), idempotencyKey, id);
+        return ResponseEntity.ok().headers(IdempotencyHeaders.of(result)).body(result.response());
+    }
+
     @GetMapping("/{id}")
     @ApiResponse(responseCode = "200", description = "The transfer.")
     @ApiResponse(responseCode = "404", description = "TRANSFER_NOT_FOUND: also for transfers of other users, so ids cannot be probed.")

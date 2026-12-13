@@ -93,6 +93,27 @@ class LedgerTransactionTest {
     }
 
     @Test
+    void reversalDebitsTheOriginalPayeeAndCreditsTheOriginalPayer() {
+        UUID payer = UUID.randomUUID();
+        UUID payee = UUID.randomUUID();
+
+        LedgerTransaction reversal = LedgerTransaction.reversal(payee, payer, new BigDecimal("7.30"), "lunch", NOW);
+
+        assertThat(reversal.getType()).isEqualTo(LedgerTransactionType.REVERSAL);
+        assertThat(reversal.getEntries())
+                .extracting(LedgerEntry::getAccountId, LedgerEntry::getDirection, LedgerEntry::getAmount)
+                .containsExactly(
+                        tuple(payee, EntryDirection.DEBIT, new BigDecimal("7.30")),
+                        tuple(payer, EntryDirection.CREDIT, new BigDecimal("7.30")));
+    }
+
+    @Test
+    void reversalNeverTouchesTheSystemAccount() {
+        assertThatThrownBy(() -> LedgerTransaction.reversal(Account.SYSTEM_ACCOUNT_ID, ACCOUNT, BigDecimal.TEN, null, NOW))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     void transferToTheSameAccountIsRejected() {
         assertThatThrownBy(() -> LedgerTransaction.transfer(ACCOUNT, ACCOUNT, BigDecimal.TEN, null, NOW))
                 .isInstanceOf(IllegalArgumentException.class);

@@ -167,6 +167,15 @@ class LedgerSchemaTest {
                 .hasMessageContaining("uk_transfers_ledger_transaction");
     }
 
+    @Test
+    void reversedTransferMustPointToAReversalTransaction() {
+        UUID transaction = createTransfer(aliceAccount, bobAccount, "10.00");
+
+        assertThatThrownBy(() -> insertTransferRow("REVERSED", transaction, null))
+                .isInstanceOf(DataAccessException.class)
+                .hasMessageContaining("chk_transfers_reversal_transaction");
+    }
+
     private void insertTransferRow(String status, UUID ledgerTransaction, String failureReason) {
         jdbc.update("""
                 insert into transfers (id, payer_account_id, payee_account_id, amount, status,

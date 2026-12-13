@@ -86,11 +86,23 @@ public class LedgerTransaction {
 
     public static LedgerTransaction transfer(UUID sourceAccountId, UUID destinationAccountId, BigDecimal amount,
             String description, Instant createdAt) {
-        if (Account.SYSTEM_ACCOUNT_ID.equals(sourceAccountId) || Account.SYSTEM_ACCOUNT_ID.equals(destinationAccountId)) {
-            throw new IllegalArgumentException("A transfer happens between user accounts only.");
-        }
+        requireUserAccounts(sourceAccountId, destinationAccountId);
         return new LedgerTransaction(LedgerTransactionType.TRANSFER, sourceAccountId, destinationAccountId,
                 amount, description, createdAt);
+    }
+
+    /** {@code source} is the payee of the original transfer, {@code destination} its payer. */
+    public static LedgerTransaction reversal(UUID sourceAccountId, UUID destinationAccountId, BigDecimal amount,
+            String description, Instant createdAt) {
+        requireUserAccounts(sourceAccountId, destinationAccountId);
+        return new LedgerTransaction(LedgerTransactionType.REVERSAL, sourceAccountId, destinationAccountId,
+                amount, description, createdAt);
+    }
+
+    private static void requireUserAccounts(UUID sourceAccountId, UUID destinationAccountId) {
+        if (Account.SYSTEM_ACCOUNT_ID.equals(sourceAccountId) || Account.SYSTEM_ACCOUNT_ID.equals(destinationAccountId)) {
+            throw new IllegalArgumentException("Transfers and reversals happen between user accounts only.");
+        }
     }
 
     /** The API validates this too; repeating it protects the ledger from any other caller. */

@@ -3,6 +3,7 @@ package com.felipevelasque.wallet.common.error;
 import com.felipevelasque.wallet.common.exception.BusinessRuleException;
 import com.felipevelasque.wallet.common.exception.ConflictException;
 import com.felipevelasque.wallet.common.exception.DomainException;
+import com.felipevelasque.wallet.common.exception.ForbiddenException;
 import com.felipevelasque.wallet.common.exception.InvalidRequestException;
 import com.felipevelasque.wallet.common.exception.ResourceNotFoundException;
 import com.felipevelasque.wallet.common.exception.UnauthorizedException;
@@ -54,6 +55,11 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(UnauthorizedException.class)
     ProblemDetail handleUnauthorized(UnauthorizedException ex) {
         return fromDomainException(HttpStatus.UNAUTHORIZED, ex);
+    }
+
+    @ExceptionHandler(ForbiddenException.class)
+    ProblemDetail handleForbidden(ForbiddenException ex) {
+        return fromDomainException(HttpStatus.FORBIDDEN, ex);
     }
 
     @ExceptionHandler(AuthenticationException.class)

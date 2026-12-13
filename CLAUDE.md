@@ -41,7 +41,7 @@ Package by feature, layers inside (ADR 3). Root package `com.felipevelasque.wall
 | `account` | `Account` entity (materialized balance), `GET /api/v1/accounts/me` |
 | `ledger` | `LedgerTransaction`, `LedgerEntry` (`@Immutable`), `LedgerService` (`MANDATORY`, the only writer of entries and balances; its repository is package-private) |
 | `deposit` | `POST /api/v1/deposits` (simulated cash-in from SYSTEM) |
-| `transfer` | `Transfer` entity with status machine (`TransferStatus`, ADR 27; table `transfers`, linked to its ledger transaction), `POST /api/v1/transfers` (CUSTOMER only, payee by e-mail or CPF/CNPJ), `GET /api/v1/transfers/{id}` (payer or payee only) |
+| `transfer` | `Transfer` entity with status machine (`TransferStatus`, ADR 27; table `transfers`, linked to its ledger transaction), `POST /api/v1/transfers` (CUSTOMER only, payee by e-mail or CPF/CNPJ), `GET /api/v1/transfers/{id}` (payer or payee only), `POST /api/v1/transfers/{id}/reversal` (payee only, 90 days, transfer row locked before the accounts; ADR 28) |
 | `statement` | `GET /api/v1/accounts/me/statement` (keyset pagination, opaque cursor; ADR 21) |
 | `idempotency` | `Idempotency-Key` on money-moving POSTs: `IdempotencyService` (`MANDATORY`, package-private repository), table `idempotency_keys` |
 | `common` | `GlobalExceptionHandler`, domain exception base classes, `ClockConfig`, `OpenApiConfig` (springdoc; ADR 23) |
@@ -53,7 +53,8 @@ Sub-packages inside a feature: `controller`, `service`, `domain`, `repository`, 
 - **Business rules live in the domain classes** (e.g. `User.register`, `Document`, future
   `account.debit(amount)`), unit-testable without Spring. Controllers are thin; services orchestrate.
 - **Domain exceptions know nothing about HTTP.** Extend `ResourceNotFoundException` (404),
-  `ConflictException` (409), `BusinessRuleException` (422) or `UnauthorizedException` (401),
+  `ConflictException` (409), `BusinessRuleException` (422), `UnauthorizedException` (401) or
+  `ForbiddenException` (403),
   each with a stable `code` (e.g. `INSUFFICIENT_BALANCE`). `GlobalExceptionHandler` maps them
   to Problem Details (RFC 9457) with `code` and `timestamp`. No `instance`: Spring Framework 7.1
   stopped setting it to the request path, and it is not re-added (ADR 26).
@@ -65,7 +66,9 @@ Sub-packages inside a feature: `controller`, `service`, `domain`, `repository`, 
 - **Locking:** accounts are locked with `PESSIMISTIC_WRITE` (3 s timeout) **in ascending id order**,
   USER accounts first and SYSTEM last (atomic update, no read). Load an account entity only through
   the ledger's lock; callers pass ids (`findIdByUserId`) to avoid stale entities in the persistence
-  context. Lock timeout or deadlock → `503 ACCOUNT_BUSY` with `Retry-After`.
+  context. Lock timeout or deadlock → `503 ACCOUNT_BUSY` with `Retry-After`. A reversal locks its
+  transfer row first (`findByIdForUpdate`, the first read of it in the transaction), then the
+  accounts (ADR 28). Global order: idempotency key → transfer → accounts.
 - **Idempotency:** every new money-moving POST takes the `Idempotency-Key` header and runs its work
   through `IdempotencyService.execute(...)` inside the service's `@Transactional` method, so the key
   and the operation commit together (ADR 20). Tests send `UUID.randomUUID()` as the key.
@@ -81,7 +84,7 @@ Sub-packages inside a feature: `controller`, `service`, `domain`, `repository`, 
 - **Time:** inject `java.time.Clock` instead of calling `Instant.now()` in new code.
 - **Every significant technical decision gets an ADR** in `docs/adr/` (Nygard format:
   Context, Decision, Alternatives considered, Consequences) plus a row in `docs/adr/README.md`.
-  ADRs 0001 to 0027 exist. Accepted ADRs are not edited; a new ADR supersedes an old one.
+  ADRs 0001 to 0028 exist. Accepted ADRs are not edited; a new ADR supersedes an old one.
 - **Comments: lean, never tutorial-style.** Comment only the *why* that the code cannot show:
   a non-obvious decision, a trap avoided, a deliberate deviation (e.g. lock order against deadlock,
   404 instead of 403, passing ids to avoid a stale persistence context). One or two lines; point to
@@ -160,8 +163,8 @@ come before the front-end, which moved to Phase 3 as optional.
 | # | Step | Status |
 |---|---|---|
 | 13 | Transfer entity with status machine (all five statuses; only COMPLETED reachable until Phase 3) | Done |
-| 14 | Reversal (`POST /api/v1/transfers/{id}/reversal`, started by the payee, reversing ledger transaction) | Next |
-| 15 | Daily limit and business rules | |
+| 14 | Reversal (`POST /api/v1/transfers/{id}/reversal`, started by the payee, reversing ledger transaction) | Done |
+| 15 | Daily limit and business rules | Next |
 | 16 | Outbox pattern publishing transfer events to a message broker (Kafka or RabbitMQ, decided in an ADR) with a notification consumer | |
 | 17 | Observability: structured logs, correlation ID, Actuator metrics, CPF masked in logs | |
 

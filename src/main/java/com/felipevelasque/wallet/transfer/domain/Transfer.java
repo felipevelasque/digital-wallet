@@ -9,6 +9,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
@@ -16,7 +17,8 @@ import org.hibernate.annotations.UuidGenerator;
 
 /**
  * The business side of a transfer: who, how much and in which status. The money itself moves
- * only in the ledger; {@link #complete} records which ledger transaction did it (ADR 27).
+ * only in the ledger; {@link #complete} and {@link #reverse} record which ledger transactions did it
+ * (ADRs 27, 28).
  *
  * <p>The status changes only through the transition methods, which reject any move
  * {@link TransferStatus#canMoveTo} does not allow.
@@ -24,6 +26,9 @@ import org.hibernate.annotations.UuidGenerator;
 @Entity
 @Table(name = "transfers")
 public class Transfer {
+
+    /** Same window as a Pix refund (devolução). */
+    public static final Duration REVERSAL_WINDOW = Duration.ofDays(90);
 
     @Id
     @GeneratedValue
@@ -48,6 +53,9 @@ public class Transfer {
 
     @Column(name = "ledger_transaction_id")
     private UUID ledgerTransactionId;
+
+    @Column(name = "reversal_transaction_id")
+    private UUID reversalTransactionId;
 
     @Column(name = "failure_reason", length = 50)
     private String failureReason;
@@ -101,6 +109,28 @@ public class Transfer {
         }
         moveTo(TransferStatus.FAILED, now);
         this.failureReason = reason;
+    }
+
+    /**
+     * Checked before any money moves, so a refused reversal never locks accounts. The status is
+     * checked again by {@link #reverse}.
+     */
+    public void checkReversibleBy(UUID accountId, Instant now) {
+        if (!payeeAccountId.equals(accountId)) {
+            throw new OnlyPayeeCanReverseException();
+        }
+        if (!status.canMoveTo(TransferStatus.REVERSED)) {
+            throw new InvalidTransferStatusException(status, TransferStatus.REVERSED);
+        }
+        if (now.isAfter(createdAt.plus(REVERSAL_WINDOW))) {
+            throw new ReversalWindowExpiredException();
+        }
+    }
+
+    public void reverse(UUID reversalTransactionId, Instant now) {
+        Objects.requireNonNull(reversalTransactionId, "reversalTransactionId");
+        moveTo(TransferStatus.REVERSED, now);
+        this.reversalTransactionId = reversalTransactionId;
     }
 
     public boolean involves(UUID accountId) {
@@ -161,6 +191,10 @@ public class Transfer {
 
     public UUID getLedgerTransactionId() {
         return ledgerTransactionId;
+    }
+
+    public UUID getReversalTransactionId() {
+        return reversalTransactionId;
     }
 
     public String getFailureReason() {

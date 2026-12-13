@@ -142,6 +142,71 @@ class TransferTest {
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
+    // ----- reversal -----
+
+    @Test
+    void payeeCanReverseACompletedTransfer() {
+        Transfer transfer = completed();
+        UUID reversal = UUID.randomUUID();
+
+        transfer.checkReversibleBy(PAYEE, LATER);
+        transfer.reverse(reversal, LATER);
+
+        assertThat(transfer.getStatus()).isEqualTo(TransferStatus.REVERSED);
+        assertThat(transfer.getReversalTransactionId()).isEqualTo(reversal);
+        assertThat(transfer.getLedgerTransactionId()).isEqualTo(LEDGER_TRANSACTION);
+        assertThat(transfer.getUpdatedAt()).isEqualTo(LATER);
+    }
+
+    @Test
+    void payerCannotReverse() {
+        assertThatThrownBy(() -> completed().checkReversibleBy(PAYER, LATER))
+                .isInstanceOf(OnlyPayeeCanReverseException.class)
+                .extracting("code").isEqualTo("ONLY_PAYEE_CAN_REVERSE");
+    }
+
+    @Test
+    void reversedTransferCannotBeReversedAgain() {
+        Transfer transfer = completed();
+        transfer.reverse(UUID.randomUUID(), LATER);
+
+        assertThatThrownBy(() -> transfer.checkReversibleBy(PAYEE, LATER))
+                .isInstanceOf(InvalidTransferStatusException.class)
+                .hasMessage("A REVERSED transfer cannot become REVERSED.");
+        assertThatThrownBy(() -> transfer.reverse(UUID.randomUUID(), LATER))
+                .isInstanceOf(InvalidTransferStatusException.class);
+    }
+
+    @Test
+    void transferThatNeverCompletedCannotBeReversed() {
+        assertThatThrownBy(() -> pending().checkReversibleBy(PAYEE, LATER))
+                .isInstanceOf(InvalidTransferStatusException.class);
+    }
+
+    @Test
+    void canBeReversedOnTheLastDayOfTheWindow() {
+        Transfer transfer = completed();
+
+        transfer.checkReversibleBy(PAYEE, CREATED.plus(Transfer.REVERSAL_WINDOW));
+    }
+
+    @Test
+    void cannotBeReversedAfterTheWindow() {
+        Instant tooLate = CREATED.plus(Transfer.REVERSAL_WINDOW).plusSeconds(1);
+
+        assertThatThrownBy(() -> completed().checkReversibleBy(PAYEE, tooLate))
+                .isInstanceOf(ReversalWindowExpiredException.class)
+                .hasMessage("A transfer can be reversed up to 90 days after it was made.");
+    }
+
+    @Test
+    void reversalNeedsALedgerTransaction() {
+        Transfer transfer = completed();
+
+        assertThatThrownBy(() -> transfer.reverse(null, LATER)).isInstanceOf(NullPointerException.class);
+        assertThat(transfer.getStatus()).isEqualTo(TransferStatus.COMPLETED);
+    }
+
     @Test
     void involvesOnlyPayerAndPayee() {
         Transfer transfer = pending();

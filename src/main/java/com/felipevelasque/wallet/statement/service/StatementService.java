@@ -7,12 +7,12 @@ import com.felipevelasque.wallet.ledger.service.LedgerService;
 import com.felipevelasque.wallet.statement.domain.StatementCursor;
 import com.felipevelasque.wallet.statement.dto.StatementEntryResponse;
 import com.felipevelasque.wallet.statement.dto.StatementResponse;
-import com.felipevelasque.wallet.transfer.repository.TransferLink;
+import com.felipevelasque.wallet.transfer.domain.Transfer;
 import com.felipevelasque.wallet.transfer.repository.TransferRepository;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -57,8 +57,14 @@ public class StatementService {
             return Map.of();
         }
         List<UUID> transactionIds = page.stream().map(entry -> entry.getTransaction().getId()).toList();
-        return transferRepository.findLinks(transactionIds).stream()
-                .collect(Collectors.toMap(TransferLink::ledgerTransactionId, TransferLink::transferId));
+        Map<UUID, UUID> transferIds = new HashMap<>();
+        for (Transfer transfer : transferRepository.findByLedgerTransactions(transactionIds)) {
+            transferIds.put(transfer.getLedgerTransactionId(), transfer.getId());
+            if (transfer.getReversalTransactionId() != null) {
+                transferIds.put(transfer.getReversalTransactionId(), transfer.getId());
+            }
+        }
+        return transferIds;
     }
 
     private static String cursorAfter(LedgerEntry entry) {

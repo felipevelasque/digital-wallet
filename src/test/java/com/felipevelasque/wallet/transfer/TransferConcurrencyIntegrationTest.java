@@ -9,6 +9,7 @@ import com.felipevelasque.wallet.deposit.service.DepositService;
 import com.felipevelasque.wallet.support.IntegrationTest;
 import com.felipevelasque.wallet.support.TestUsers;
 import com.felipevelasque.wallet.support.TestUsers.TestUser;
+import com.felipevelasque.wallet.transfer.domain.InvalidTransferStatusException;
 import com.felipevelasque.wallet.transfer.dto.TransferRequest;
 import com.felipevelasque.wallet.transfer.service.TransferService;
 import java.math.BigDecimal;
@@ -33,7 +34,7 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
 @IntegrationTest
 class TransferConcurrencyIntegrationTest {
 
-    private enum Outcome { SUCCESS, INSUFFICIENT_BALANCE }
+    private enum Outcome { SUCCESS, INSUFFICIENT_BALANCE, ALREADY_REVERSED }
 
     @Autowired
     private MockMvcTester mvc;
@@ -93,6 +94,25 @@ class TransferConcurrencyIntegrationTest {
                 .isEqualByComparingTo(systemBefore.subtract(new BigDecimal("100.00")));
     }
 
+    @Test
+    void concurrentReversalsOfOneTransferLetExactlyOneThrough() throws Exception {
+        TestUser payer = TestUsers.customer(mvc);
+        TestUser payee = TestUsers.customer(mvc);
+        deposit(payer, "10.00");
+        // Enough for every attempt: without the transfer lock (ADR 28) all ten would get through.
+        deposit(payee, "100.00");
+        UUID transferId = transferService.transfer(payer.userId(), UUID.randomUUID().toString(),
+                new TransferRequest(payee.email(), new BigDecimal("10.00"), null)).response().id();
+
+        List<Outcome> outcomes = runConcurrently(10, i -> reverse(payee, transferId));
+
+        assertThat(outcomes).filteredOn(Outcome.SUCCESS::equals).hasSize(1);
+        assertThat(outcomes).filteredOn(Outcome.ALREADY_REVERSED::equals).hasSize(9);
+        assertThat(balanceOf(payer)).isEqualByComparingTo("10.00");
+        assertThat(balanceOf(payee)).isEqualByComparingTo("100.00");
+        assertThat(entriesOf(payee)).isEqualTo(3);
+    }
+
     // ----- harness -----
 
     @FunctionalInterface
@@ -136,6 +156,15 @@ class TransferConcurrencyIntegrationTest {
             return Outcome.SUCCESS;
         } catch (InsufficientBalanceException ex) {
             return Outcome.INSUFFICIENT_BALANCE;
+        }
+    }
+
+    private Outcome reverse(TestUser payee, UUID transferId) {
+        try {
+            transferService.reverse(payee.userId(), UUID.randomUUID().toString(), transferId);
+            return Outcome.SUCCESS;
+        } catch (InvalidTransferStatusException ex) {
+            return Outcome.ALREADY_REVERSED;
         }
     }
 

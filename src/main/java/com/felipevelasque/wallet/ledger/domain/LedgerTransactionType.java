@@ -5,5 +5,8 @@ public enum LedgerTransactionType {
     /** SYSTEM → user account. */
     DEPOSIT,
 
-    TRANSFER
+    TRANSFER,
+
+    /** Payee → payer: undoes a transfer with a new transaction, never by editing the original. */
+    REVERSAL
 }

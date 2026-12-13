@@ -84,11 +84,27 @@ class LedgerReconciliationIntegrationTest {
     }
 
     @Test
-    void transfersPointOnlyToLedgerTransfers() {
+    void everyLedgerReversalUndoesOneReversedTransfer() {
+        List<Map<String, Object>> broken = jdbc.queryForList("""
+                select l.id
+                from ledger_transactions l
+                left join transfers t on t.reversal_transaction_id = l.id
+                where l.type = 'REVERSAL'
+                  and (t.id is null or t.status <> 'REVERSED'
+                       or t.payee_account_id <> l.source_account_id
+                       or t.payer_account_id <> l.destination_account_id
+                       or t.amount <> l.amount)""");
+
+        assertThat(broken).isEmpty();
+    }
+
+    @Test
+    void transfersPointToLedgerTransactionsOfTheRightType() {
         Integer wrongType = jdbc.queryForObject("""
                 select count(*) from transfers t
-                join ledger_transactions l on l.id = t.ledger_transaction_id
-                where l.type <> 'TRANSFER'""", Integer.class);
+                left join ledger_transactions l on l.id = t.ledger_transaction_id
+                left join ledger_transactions r on r.id = t.reversal_transaction_id
+                where l.type <> 'TRANSFER' or r.type <> 'REVERSAL'""", Integer.class);
 
         assertThat(wrongType).isZero();
     }
