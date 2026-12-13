@@ -163,8 +163,13 @@ class TransferReversalIntegrationTest {
         TestUser payer = customerWith("10.00");
         TestUser payee = TestUsers.customer(mvc);
         String id = transfer(payer, payee, "10.00", null);
-        // transfers is not append-only, so backdating it keeps the ledger consistent.
+        // transfers is not append-only, so backdating it keeps the ledger consistent; the payer's
+        // daily usage moves with it, so the reconciliation still holds.
         jdbc.update("update transfers set created_at = now() - interval '91 days' where id = ?::uuid", id);
+        jdbc.update("""
+                update daily_transfer_usage
+                set usage_date = ((now() - interval '91 days') at time zone 'America/Sao_Paulo')::date
+                where account_id = ?""", payer.accountId());
 
         assertProblem(reverse(payee, id, UUID.randomUUID().toString()),
                 HttpStatus.UNPROCESSABLE_CONTENT, "REVERSAL_WINDOW_EXPIRED");

@@ -175,6 +175,7 @@ Errors use Problem Details ([RFC 9457](https://www.rfc-editor.org/rfc/rfc9457)) 
 | `POST` | `/api/v1/transfers` | customer | Transfer to an e-mail or CPF/CNPJ |
 | `GET` | `/api/v1/transfers/{id}` | token | A transfer, visible to its payer and payee only |
 | `POST` | `/api/v1/transfers/{id}/reversal` | token | Full reversal by the payee, up to 90 days |
+| `GET` | `/api/v1/transfers/daily-limit` | token | Today's limit (10,000.00), used and remaining |
 
 ## Architecture
 
@@ -246,6 +247,7 @@ in [docs/adr](docs/adr/README.md); the main ones:
 | Keyset (cursor) pagination for the statement | Stable pages while new entries arrive; same cost at any depth | [21](docs/adr/0021-keyset-pagination-for-statement.md) |
 | Transfer status machine apart from the ledger | Statuses change; the ledger never does. Allowed transitions live in the domain and are guarded again by database constraints | [27](docs/adr/0027-transfer-entity-and-status-machine.md) |
 | Reversal as a new ledger transaction, transfer row locked | The original is never edited; two simultaneous reversals of one transfer let exactly one through, proven by a test that fails without the lock | [28](docs/adr/0028-transfer-reversal-with-row-lock.md) |
+| Daily limit in a locked row per account and day | Concurrent transfers cannot both fit in what is left; the day turns at midnight in São Paulo, not UTC | [29](docs/adr/0029-daily-transfer-limit.md) |
 | Concurrency and reconciliation tests | The locking and ledger guarantees are executable claims, and the tests were shown to fail when the guarantees were removed | [22](docs/adr/0022-concurrency-and-reconciliation-tests.md) |
 
 ## Tests
@@ -286,6 +288,8 @@ Things deliberately left out of this version, and how they would be done:
   need anti-fraud rules.
 - **Full reversals only:** Pix also allows partial refunds, which would need the sum of the
   reversals per transfer and one more status.
+- **One daily limit for everyone:** no Pix nighttime limit (R$ 1,000 from 20:00 to 06:00) and no
+  per-customer limits, which would need their own buckets and rules for when changes apply.
 - **Idempotency keys never expire:** a scheduled job would delete keys older than 24 hours.
 - **Reconciliation only in tests:** in production it would be a nightly, incremental job on a
   read replica, with alerts.
@@ -299,7 +303,7 @@ Things deliberately left out of this version, and how they would be done:
 - **Phase 2 (in progress):**
   - [x] Transfer entity with a status machine (pending, authorized, completed, failed, reversed)
   - [x] Reversals as reversing ledger transactions, started by the payee
-  - [ ] Daily limits and business rules
+  - [x] Daily limits and business rules
   - [ ] Outbox pattern publishing transfer events to a message broker, with a notification consumer
   - [ ] Observability: structured logs, correlation IDs, metrics, sensitive data masked in logs
 - **Phase 3:** a simulated external authorizer with timeouts and retries (Resilience4j), a public

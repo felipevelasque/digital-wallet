@@ -3,8 +3,10 @@ package com.felipevelasque.wallet.transfer.controller;
 import com.felipevelasque.wallet.idempotency.IdempotencyHeaders;
 import com.felipevelasque.wallet.idempotency.domain.IdempotencyKey;
 import com.felipevelasque.wallet.idempotency.service.IdempotentResult;
+import com.felipevelasque.wallet.transfer.dto.DailyLimitResponse;
 import com.felipevelasque.wallet.transfer.dto.TransferRequest;
 import com.felipevelasque.wallet.transfer.dto.TransferResponse;
+import com.felipevelasque.wallet.transfer.service.DailyLimitService;
 import com.felipevelasque.wallet.transfer.service.TransferService;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.headers.Header;
@@ -32,9 +34,11 @@ import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 public class TransferController {
 
     private final TransferService transferService;
+    private final DailyLimitService dailyLimitService;
 
-    public TransferController(TransferService transferService) {
+    public TransferController(TransferService transferService, DailyLimitService dailyLimitService) {
         this.transferService = transferService;
+        this.dailyLimitService = dailyLimitService;
     }
 
     @PostMapping
@@ -43,7 +47,7 @@ public class TransferController {
     @ApiResponse(responseCode = "400", description = "VALIDATION_ERROR, IDEMPOTENCY_KEY_REQUIRED, INVALID_IDEMPOTENCY_KEY")
     @ApiResponse(responseCode = "403", description = "FORBIDDEN: merchants can receive but not send.")
     @ApiResponse(responseCode = "404", description = "PAYEE_NOT_FOUND")
-    @ApiResponse(responseCode = "422", description = "INSUFFICIENT_BALANCE, SELF_TRANSFER, INVALID_DOCUMENT, IDEMPOTENCY_KEY_REUSED")
+    @ApiResponse(responseCode = "422", description = "INSUFFICIENT_BALANCE, DAILY_LIMIT_EXCEEDED, SELF_TRANSFER, INVALID_DOCUMENT, IDEMPOTENCY_KEY_REUSED")
     @ApiResponse(responseCode = "503", description = "ACCOUNT_BUSY: lock not acquired in 3 s; retry after Retry-After.")
     @PreAuthorize("hasRole('CUSTOMER')")
     public ResponseEntity<TransferResponse> transfer(
@@ -56,6 +60,12 @@ public class TransferController {
         URI location = ServletUriComponentsBuilder.fromCurrentRequest()
                 .path("/{id}").buildAndExpand(result.response().id()).toUri();
         return ResponseEntity.created(location).headers(IdempotencyHeaders.of(result)).body(result.response());
+    }
+
+    @GetMapping("/daily-limit")
+    @ApiResponse(responseCode = "200", description = "Today's limit; the day follows the configured time zone (America/Sao_Paulo).")
+    public DailyLimitResponse dailyLimit(@AuthenticationPrincipal Jwt jwt) {
+        return dailyLimitService.limitOf(UUID.fromString(jwt.getSubject()));
     }
 
     /** No role check: merchants refund too, and only the payee may reverse (checked in the domain). */

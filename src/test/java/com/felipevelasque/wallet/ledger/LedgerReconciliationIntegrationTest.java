@@ -98,6 +98,26 @@ class LedgerReconciliationIntegrationTest {
         assertThat(broken).isEmpty();
     }
 
+    /** Same zone as {@code app.transfer.zone}. */
+    @Test
+    void dailyUsageEqualsTheTransfersSentThatDay() {
+        List<Map<String, Object>> mismatches = jdbc.queryForList("""
+                with sent as (
+                    select payer_account_id as account_id,
+                           (created_at at time zone 'America/Sao_Paulo')::date as usage_date,
+                           sum(amount) as amount
+                    from transfers
+                    where status <> 'FAILED'
+                    group by 1, 2)
+                select coalesce(s.account_id, u.account_id) as account_id,
+                       coalesce(s.usage_date, u.usage_date) as usage_date
+                from sent s
+                full join daily_transfer_usage u on u.account_id = s.account_id and u.usage_date = s.usage_date
+                where coalesce(s.amount, 0) <> coalesce(u.amount_used, 0)""");
+
+        assertThat(mismatches).isEmpty();
+    }
+
     @Test
     void transfersPointToLedgerTransactionsOfTheRightType() {
         Integer wrongType = jdbc.queryForObject("""

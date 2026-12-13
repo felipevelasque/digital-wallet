@@ -24,7 +24,8 @@ class OpenApiIntegrationTest {
         assertThat(result).bodyJson().extractingPath("$.paths").asMap().containsOnlyKeys(
                 "/api/v1/auth/register", "/api/v1/auth/login", "/api/v1/accounts/me",
                 "/api/v1/accounts/me/statement", "/api/v1/deposits", "/api/v1/transfers",
-                "/api/v1/transfers/{id}", "/api/v1/transfers/{id}/reversal");
+                "/api/v1/transfers/{id}", "/api/v1/transfers/{id}/reversal",
+                "/api/v1/transfers/daily-limit");
     }
 
     @Test

@@ -29,16 +29,18 @@ public class TransferService {
     private final LedgerService ledgerService;
     private final IdempotencyService idempotencyService;
     private final TransferRepository transferRepository;
+    private final DailyLimitService dailyLimitService;
     private final Clock clock;
 
     public TransferService(UserRepository userRepository, AccountRepository accountRepository,
             LedgerService ledgerService, IdempotencyService idempotencyService,
-            TransferRepository transferRepository, Clock clock) {
+            TransferRepository transferRepository, DailyLimitService dailyLimitService, Clock clock) {
         this.userRepository = userRepository;
         this.accountRepository = accountRepository;
         this.ledgerService = ledgerService;
         this.idempotencyService = idempotencyService;
         this.transferRepository = transferRepository;
+        this.dailyLimitService = dailyLimitService;
         this.clock = clock;
     }
 
@@ -62,7 +64,9 @@ public class TransferService {
 
         Transfer transfer = Transfer.request(payerAccountId, payeeAccountId, request.amount(),
                 request.description(), clock.instant());
-        // No external authorizer until Phase 3: the checks above are the authorization (ADR 27).
+        // No external authorizer until Phase 3: the checks above and the daily limit are the
+        // authorization (ADR 27). Lock order: payer's daily usage, then both accounts (ADR 29).
+        dailyLimitService.consume(payerAccountId, transfer.getAmount(), transfer.getCreatedAt());
         transfer.authorize(clock.instant());
         LedgerTransaction transaction =
                 ledgerService.transfer(payerAccountId, payeeAccountId, transfer.getAmount(), transfer.getDescription());

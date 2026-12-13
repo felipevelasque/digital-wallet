@@ -9,6 +9,7 @@ import com.felipevelasque.wallet.deposit.service.DepositService;
 import com.felipevelasque.wallet.support.IntegrationTest;
 import com.felipevelasque.wallet.support.TestUsers;
 import com.felipevelasque.wallet.support.TestUsers.TestUser;
+import com.felipevelasque.wallet.transfer.domain.DailyLimitExceededException;
 import com.felipevelasque.wallet.transfer.domain.InvalidTransferStatusException;
 import com.felipevelasque.wallet.transfer.dto.TransferRequest;
 import com.felipevelasque.wallet.transfer.service.TransferService;
@@ -34,7 +35,7 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
 @IntegrationTest
 class TransferConcurrencyIntegrationTest {
 
-    private enum Outcome { SUCCESS, INSUFFICIENT_BALANCE, ALREADY_REVERSED }
+    private enum Outcome { SUCCESS, INSUFFICIENT_BALANCE, ALREADY_REVERSED, DAILY_LIMIT_EXCEEDED }
 
     @Autowired
     private MockMvcTester mvc;
@@ -113,6 +114,23 @@ class TransferConcurrencyIntegrationTest {
         assertThat(entriesOf(payee)).isEqualTo(3);
     }
 
+    @Test
+    void concurrentTransfersCannotGoPastTheDailyLimit() throws Exception {
+        TestUser payer = TestUsers.customer(mvc);
+        TestUser payee = TestUsers.customer(mvc);
+        // Twice the 10,000.00 limit, so only the limit can refuse: without the lock on the daily
+        // usage (ADR 29) more than ten would get through.
+        deposit(payer, "10000.00");
+        deposit(payer, "10000.00");
+
+        List<Outcome> outcomes = runConcurrently(20, i -> transfer(payer, payee, "1000.00"));
+
+        assertThat(outcomes).filteredOn(Outcome.SUCCESS::equals).hasSize(10);
+        assertThat(outcomes).filteredOn(Outcome.DAILY_LIMIT_EXCEEDED::equals).hasSize(10);
+        assertThat(balanceOf(payer)).isEqualByComparingTo("10000.00");
+        assertThat(balanceOf(payee)).isEqualByComparingTo("10000.00");
+    }
+
     // ----- harness -----
 
     @FunctionalInterface
@@ -156,6 +174,8 @@ class TransferConcurrencyIntegrationTest {
             return Outcome.SUCCESS;
         } catch (InsufficientBalanceException ex) {
             return Outcome.INSUFFICIENT_BALANCE;
+        } catch (DailyLimitExceededException ex) {
+            return Outcome.DAILY_LIMIT_EXCEEDED;
         }
     }
 
