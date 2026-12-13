@@ -36,3 +36,4 @@ supersedes the old one, instead of an edit.
 | [0025](0025-ci-coverage-and-dependency-updates.md) | Continuous integration, coverage gate and automated dependency updates | Accepted |
 | [0026](0026-spring-boot-4-2-upgrade.md) | Upgrade to Spring Boot 4.2, Problem Details without `instance` | Accepted |
 | [0027](0027-transfer-entity-and-status-machine.md) | Transfer entity with a status machine, separate from the ledger | Accepted |
+| [0028](0028-transfer-reversal-with-row-lock.md) | Transfer reversal, guarded by a pessimistic lock on the transfer | Accepted |
