@@ -13,10 +13,10 @@ other by e-mail or CPF/CNPJ. It is small on purpose. The focus is on getting mon
 every significant decision recorded in an [ADR](docs/adr/README.md).
 
 **Stack:** Java 21 · Spring Boot 4.2 · Spring Security (JWT) · PostgreSQL 17 · Flyway · Kafka ·
-JUnit 5 · Testcontainers · Docker · GitHub Actions
+OpenTelemetry · Prometheus · JUnit 5 · Testcontainers · Docker · GitHub Actions
 
-**Status:** Phase 1 (core API) complete · Phase 2 (transfer lifecycle, reversals, limits,
-events) in progress. See the [roadmap](#roadmap).
+**Status:** Phase 1 (core API) and Phase 2 (transfer lifecycle, reversals, limits, events,
+observability) complete. See the [roadmap](#roadmap).
 
 ## Where to look first
 
@@ -52,6 +52,13 @@ If you have five minutes, these files show the core of the project:
   ([ADR 30](docs/adr/0030-kafka-as-message-broker.md),
   [31](docs/adr/0031-transactional-outbox.md),
   [32](docs/adr/0032-idempotent-consumer-and-dead-letter-topic.md))
+- **Observability.** One `traceId` follows a transfer from the HTTP request through the outbox
+  and Kafka to the notification consumer; it is in every log line (JSON in containers) and in
+  every error response. Prometheus metrics include business signals such as pending outbox
+  events, on a management port that is never public. A test fails if a CPF, e-mail, password or
+  token reaches the logs. ([ADR 33](docs/adr/0033-structured-logs-and-tracing.md),
+  [34](docs/adr/0034-trace-propagation-through-outbox-and-kafka.md),
+  [35](docs/adr/0035-metrics-management-port-and-probes.md))
 - **Reconciliation.** A test checks the whole database after the suite: every balance equals
   credits minus debits, and total debits equal total credits.
 - **Stateless JWT security**, deny by default, no IDOR: the current user always comes from the
@@ -77,7 +84,8 @@ docker compose up -d --build
 - API: http://localhost:8080
 - Swagger UI: http://localhost:8080/swagger-ui.html (log in, then paste the `accessToken` into
   **Authorize**)
-- Health: http://localhost:8080/actuator/health
+- Health and metrics (management port, bound to this machine only):
+  http://localhost:8081/actuator/health/readiness and http://localhost:8081/actuator/prometheus
 
 Stop with `docker compose down` (add `-v` to delete the data).
 
@@ -204,7 +212,7 @@ com.felipevelasque.wallet
 ├── idempotency  Idempotency-Key handling
 ├── outbox       transactional outbox and the relay that publishes it to Kafka
 ├── notification Kafka consumer that turns transfer events into notifications
-└── common       error handling, clock, OpenAPI, Kafka
+└── common       error handling (with traceId), clock, OpenAPI, Kafka
 ```
 
 Business rules live in domain classes (`Account.debit`, `Document`, `LedgerTransaction`,
@@ -283,6 +291,9 @@ in [docs/adr](docs/adr/README.md); the main ones:
 | Kafka as the message broker | A replayable log, ordered per transfer by the message key; what fintechs use | [30](docs/adr/0030-kafka-as-message-broker.md) |
 | Transactional outbox with a polling publisher | The event commits with the transfer, so it is never lost nor sent for a rolled-back transfer | [31](docs/adr/0031-transactional-outbox.md) |
 | Idempotent consumer and dead letter topic | At-least-once delivery handled once; a bad record goes aside instead of blocking its partition | [32](docs/adr/0032-idempotent-consumer-and-dead-letter-topic.md) |
+| Tracing with Micrometer and OpenTelemetry, structured logs | W3C `traceparent` instead of a home-made correlation id; ECS JSON logs; `traceId` in every error; no personal data in logs, enforced by a test | [33](docs/adr/0033-structured-logs-and-tracing.md) |
+| Trace carried through the outbox and Kafka | The relay continues the request's trace saved with the event, so one id covers HTTP → Kafka → consumer; never inside the payload | [34](docs/adr/0034-trace-propagation-through-outbox-and-kafka.md) |
+| Prometheus metrics on a separate port, Kafka out of readiness | Metrics never face the internet; a Kafka outage must not take the API out of traffic, since the outbox keeps transfers working | [35](docs/adr/0035-metrics-management-port-and-probes.md) |
 | Concurrency and reconciliation tests | The locking and ledger guarantees are executable claims, and the tests were shown to fail when the guarantees were removed | [22](docs/adr/0022-concurrency-and-reconciliation-tests.md) |
 
 ## Tests
@@ -309,6 +320,9 @@ in [docs/adr](docs/adr/README.md); the main ones:
 - **Messaging tests** against a real Kafka: an event is recorded only when the transfer commits,
   a replayed request records none, the relay publishes, a duplicate delivery creates one
   notification, and a malformed record lands in the dead letter topic.
+- **Observability tests:** a known `traceparent` is found in the outbox row, the Kafka header and
+  the consumer's log line; the Prometheus endpoint exposes the business metrics; registration,
+  login, errors and a transfer by CPF leave no personal data or secret in the captured log.
 - **Reconciliation** runs last and checks the whole database in plain SQL.
 - **CI** (GitHub Actions) runs everything on every push, enforces 90% line / 80% branch coverage
   and builds the Docker image ([ADR 25](docs/adr/0025-ci-coverage-and-dependency-updates.md)).
@@ -337,22 +351,25 @@ Things deliberately left out of this version, and how they would be done:
   read replica, with alerts.
 - **Single SYSTEM account:** every deposit locks the same row briefly; at very high volume it
   would be split or its balance left unmaterialized.
+- **No trace backend or dashboards:** traces are only seen through their ids in the logs; an
+  OpenTelemetry Collector with Jaeger or Tempo, Grafana and Alertmanager would complete it. The
+  alerts worth having are listed in [ADR 35](docs/adr/0035-metrics-management-port-and-probes.md).
 - **Development credentials** in `docker-compose.yml`; production would take them from the
   environment or a secrets manager, and would disable or protect Swagger.
 
 ## Roadmap
 
-- **Phase 2 (in progress):**
+- **Phase 2 (done):**
   - [x] Transfer entity with a status machine (pending, authorized, completed, failed, reversed)
   - [x] Reversals as reversing ledger transactions, started by the payee
   - [x] Daily limits and business rules
   - [x] Outbox pattern publishing transfer events to Kafka, with an idempotent notification consumer
-  - [ ] Observability: structured logs, correlation IDs, metrics, sensitive data masked in logs
+  - [x] Observability: structured logs, distributed tracing through Kafka, Prometheus metrics, no personal data in logs
 - **Phase 3:** a simulated external authorizer with timeouts and retries (Resilience4j), a public
   deployment, and optionally a small React + TypeScript front-end.
 
 ## Tech stack
 
 Java 21 · Spring Boot 4.2 (Spring Framework 7.1, Hibernate 7, Spring Security 7) · PostgreSQL 17 ·
-Flyway · Apache Kafka (KRaft) · springdoc-openapi · JUnit 5, Mockito, AssertJ, Testcontainers · JaCoCo · Docker and
+Flyway · Apache Kafka (KRaft) · Micrometer (OpenTelemetry tracing, Prometheus metrics) · springdoc-openapi · JUnit 5, Mockito, AssertJ, Testcontainers · JaCoCo · Docker and
 Docker Compose · GitHub Actions · Dependabot

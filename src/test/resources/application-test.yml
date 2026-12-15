@@ -3,3 +3,8 @@ app:
     jwt:
       # Test-only key.
       secret: dGVzdC1vbmx5LWtleS1kby1ub3QtdXNlLWluLXByb2R1Y3Rpb24tMzJieXRlcw==
+
+management:
+  # MockMvc has no server port: a separate management port would leave the actuator unreachable.
+  server:
+    port: ${server.port:8080}

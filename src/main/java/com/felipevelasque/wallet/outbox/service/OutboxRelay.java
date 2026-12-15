@@ -2,14 +2,19 @@ package com.felipevelasque.wallet.outbox.service;
 
 import com.felipevelasque.wallet.outbox.config.OutboxProperties;
 import com.felipevelasque.wallet.outbox.domain.OutboxEvent;
+import io.micrometer.observation.Observation;
+import io.micrometer.observation.ObservationRegistry;
+import io.micrometer.observation.transport.ReceiverContext;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.Supplier;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -29,19 +34,24 @@ public class OutboxRelay {
     public static final String EVENT_ID_HEADER = "event-id";
     public static final String EVENT_TYPE_HEADER = "event-type";
 
+    static final String PUBLISH_OBSERVATION = "wallet.outbox.publish";
+
     private static final Logger log = LoggerFactory.getLogger(OutboxRelay.class);
 
     private final OutboxEventRepository repository;
     private final KafkaTemplate<String, String> kafkaTemplate;
     private final TransactionTemplate transactionTemplate;
+    private final ObservationRegistry observationRegistry;
     private final OutboxProperties properties;
     private final Clock clock;
 
     OutboxRelay(OutboxEventRepository repository, KafkaTemplate<String, String> kafkaTemplate,
-            TransactionTemplate transactionTemplate, OutboxProperties properties, Clock clock) {
+            TransactionTemplate transactionTemplate, ObservationRegistry observationRegistry,
+            OutboxProperties properties, Clock clock) {
         this.repository = repository;
         this.kafkaTemplate = kafkaTemplate;
         this.transactionTemplate = transactionTemplate;
+        this.observationRegistry = observationRegistry;
         this.properties = properties;
         this.clock = clock;
     }
@@ -87,11 +97,23 @@ public class OutboxRelay {
                 .add(EVENT_ID_HEADER, event.getId().toString().getBytes(StandardCharsets.UTF_8))
                 .add(EVENT_TYPE_HEADER, event.getEventType().getBytes(StandardCharsets.UTF_8));
         try {
-            return kafkaTemplate.send(record);
+            return event.getTraceParent()
+                    .map(traceParent -> inOriginalTrace(traceParent, () -> kafkaTemplate.send(record)))
+                    .orElseGet(() -> kafkaTemplate.send(record));
         } catch (RuntimeException ex) {
             // Thrown before any future exists, e.g. no metadata within max.block.ms: stop the batch.
             throw new OutboxPublishException(ex.toString(), ex);
         }
+    }
+
+    /**
+     * The scheduled run has a trace of its own; a receiver-style observation takes its parent from the
+     * saved traceparent instead, so the Kafka send and the consumer join the request's trace (ADR 34).
+     */
+    private <T> T inOriginalTrace(String traceParent, Supplier<T> send) {
+        ReceiverContext<Map<String, String>> context = new ReceiverContext<>(Map::get);
+        context.setCarrier(Map.of(OutboxService.TRACE_PARENT, traceParent));
+        return Observation.createNotStarted(PUBLISH_OBSERVATION, () -> context, observationRegistry).observe(send);
     }
 
     private void awaitAcknowledgements(CompletableFuture<?> all) {

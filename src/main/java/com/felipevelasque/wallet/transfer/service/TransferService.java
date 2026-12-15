@@ -34,12 +34,13 @@ public class TransferService {
     private final TransferRepository transferRepository;
     private final DailyLimitService dailyLimitService;
     private final OutboxService outboxService;
+    private final TransferOutcomes outcomes;
     private final Clock clock;
 
-    public TransferService(UserRepository userRepository, AccountRepository accountRepository,
+    TransferService(UserRepository userRepository, AccountRepository accountRepository,
             LedgerService ledgerService, IdempotencyService idempotencyService,
             TransferRepository transferRepository, DailyLimitService dailyLimitService, OutboxService outboxService,
-            Clock clock) {
+            TransferOutcomes outcomes, Clock clock) {
         this.userRepository = userRepository;
         this.accountRepository = accountRepository;
         this.ledgerService = ledgerService;
@@ -47,6 +48,7 @@ public class TransferService {
         this.transferRepository = transferRepository;
         this.dailyLimitService = dailyLimitService;
         this.outboxService = outboxService;
+        this.outcomes = outcomes;
         this.clock = clock;
     }
 
@@ -79,6 +81,7 @@ public class TransferService {
         transfer.complete(transaction.getId(), clock.instant());
         Transfer saved = transferRepository.save(transfer);
         outboxService.record(TransferCompleted.of(saved));
+        outcomes.completed(saved.getId());
         return TransferResponse.from(saved);
     }
 
@@ -104,6 +107,7 @@ public class TransferService {
                 transfer.getAmount(), transfer.getDescription());
         transfer.reverse(reversal.getId(), clock.instant());
         outboxService.record(TransferReversed.of(transfer));
+        outcomes.reversed(transfer.getId());
         return TransferResponse.from(transfer);
     }
 

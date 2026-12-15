@@ -43,14 +43,19 @@ public class NotificationService {
         switch (eventType) {
             case TransferCompleted.TYPE -> {
                 TransferCompleted event = jsonMapper.readValue(payload, TransferCompleted.class);
-                repository.save(Notification.transferReceived(event.payeeAccountId(), eventId, event.amount(), now));
+                notify(Notification.transferReceived(event.payeeAccountId(), eventId, event.amount(), now));
             }
             case TransferReversed.TYPE -> {
                 TransferReversed event = jsonMapper.readValue(payload, TransferReversed.class);
-                repository.save(Notification.transferReversed(event.payerAccountId(), eventId, event.amount(), now));
+                notify(Notification.transferReversed(event.payerAccountId(), eventId, event.amount(), now));
             }
             // A producer may add event types before this consumer knows them; that is not an error.
             default -> log.info("Ignoring event {} of unknown type {}", eventId, eventType);
         }
+    }
+
+    private void notify(Notification notification) {
+        repository.save(notification);
+        log.info("Notification {} created for event {}", notification.getId(), notification.getEventId());
     }
 }

@@ -32,6 +32,11 @@ spring:
     consumer:
       # A new consumer group starts from the oldest event instead of skipping what it missed.
       auto-offset-reset: earliest
+    # Carries the W3C traceparent header from producer to consumer (ADR 34).
+    template:
+      observation-enabled: true
+    listener:
+      observation-enabled: true
 
   jpa:
     # Flyway owns the schema; Hibernate only checks the entities match it.
@@ -64,7 +69,30 @@ springdoc:
   default-produces-media-type: application/json
 
 management:
+  # Actuator on its own port, never published to the internet (ADR 35).
+  server:
+    port: ${MANAGEMENT_PORT:8081}
   endpoints:
     web:
       exposure:
-        include: health
+        include: health, prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      group:
+        # Kafka stays out on purpose: the outbox keeps transfers working while it is down (ADR 35).
+        readiness:
+          include: readinessState, db
+  metrics:
+    tags:
+      application: ${spring.application.name}
+  tracing:
+    sampling:
+      # Every request while traffic is small; lower it before load makes tracing expensive.
+      probability: ${TRACING_SAMPLING_PROBABILITY:1.0}
+  otlp:
+    metrics:
+      export:
+        # On by default in the OpenTelemetry starter; off until there is a collector to receive them.
+        enabled: ${OTLP_METRICS_EXPORT_ENABLED:false}

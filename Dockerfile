@@ -27,8 +27,9 @@ COPY --from=build /workspace/extracted/snapshot-dependencies/ ./
 COPY --from=build /workspace/extracted/application/ ./
 
 USER wallet
-EXPOSE 8080
+# 8080: the API. 8081: health and metrics, for the orchestrator and Prometheus only (ADR 35).
+EXPOSE 8080 8081
 HEALTHCHECK --interval=10s --timeout=3s --start-period=30s --retries=5 \
-    CMD wget -q -O /dev/null http://localhost:8080/actuator/health || exit 1
+    CMD wget -q -O /dev/null http://localhost:8081/actuator/health/readiness || exit 1
 # Heap as a share of the container's memory limit instead of the host's RAM.
 ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "application.jar"]

@@ -15,7 +15,7 @@ class OutboxEventTest {
 
     @Test
     void copiesTheRoutingDataOfItsEventAndStartsPending() {
-        OutboxEvent outbox = OutboxEvent.of(event, "{}", NOW);
+        OutboxEvent outbox = OutboxEvent.of(event, "{}", null, NOW);
 
         assertThat(outbox.getAggregateType()).isEqualTo("sample");
         assertThat(outbox.getAggregateId()).isEqualTo(event.aggregateId());
@@ -28,7 +28,7 @@ class OutboxEventTest {
 
     @Test
     void isPublishedOnlyOnce() {
-        OutboxEvent outbox = OutboxEvent.of(event, "{}", NOW);
+        OutboxEvent outbox = OutboxEvent.of(event, "{}", null, NOW);
 
         outbox.markPublished(NOW.plusSeconds(1));
 

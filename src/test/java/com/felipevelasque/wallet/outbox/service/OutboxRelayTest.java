@@ -13,6 +13,7 @@ import com.felipevelasque.wallet.outbox.config.OutboxProperties;
 import com.felipevelasque.wallet.outbox.domain.IntegrationEvent;
 import com.felipevelasque.wallet.outbox.domain.OutboxEvent;
 import com.felipevelasque.wallet.outbox.service.OutboxRelay.OutboxPublishException;
+import io.micrometer.observation.ObservationRegistry;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
@@ -118,7 +119,7 @@ class OutboxRelayTest {
 
     @Test
     void missingAcknowledgementTimesOutAndLeavesTheEventPending() {
-        relay = new OutboxRelay(repository, kafkaTemplate, transactionTemplate,
+        relay = new OutboxRelay(repository, kafkaTemplate, transactionTemplate, ObservationRegistry.NOOP,
                 new OutboxProperties(Duration.ofMillis(500), 100, Duration.ofMillis(50)),
                 Clock.fixed(NOW, ZoneOffset.UTC));
         OutboxEvent event = pendingEvent();
@@ -148,13 +149,13 @@ class OutboxRelayTest {
     }
 
     private OutboxRelay relayWithBatchSize(int batchSize) {
-        return new OutboxRelay(repository, kafkaTemplate, transactionTemplate,
+        return new OutboxRelay(repository, kafkaTemplate, transactionTemplate, ObservationRegistry.NOOP,
                 new OutboxProperties(Duration.ofMillis(500), batchSize, Duration.ofSeconds(1)),
                 Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     private static OutboxEvent pendingEvent() {
-        OutboxEvent event = OutboxEvent.of(new SampleEvent(UUID.randomUUID()), "{\"n\":1}", NOW.minusSeconds(1));
+        OutboxEvent event = OutboxEvent.of(new SampleEvent(UUID.randomUUID()), "{\"n\":1}", null, NOW.minusSeconds(1));
         ReflectionTestUtils.setField(event, "id", UUID.randomUUID());
         return event;
     }

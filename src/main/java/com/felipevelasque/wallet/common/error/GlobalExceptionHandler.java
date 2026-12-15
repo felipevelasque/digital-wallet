@@ -7,6 +7,9 @@ import com.felipevelasque.wallet.common.exception.ForbiddenException;
 import com.felipevelasque.wallet.common.exception.InvalidRequestException;
 import com.felipevelasque.wallet.common.exception.ResourceNotFoundException;
 import com.felipevelasque.wallet.common.exception.UnauthorizedException;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.tracing.Span;
+import io.micrometer.tracing.Tracer;
 import java.time.Instant;
 import java.util.List;
 import org.slf4j.Logger;
@@ -26,11 +29,24 @@ import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
-/** Every error as Problem Details (RFC 9457) with a stable {@code code} and a {@code timestamp} (ADR 9). */
+/**
+ * Every error as Problem Details (RFC 9457) with a stable {@code code}, a {@code timestamp} (ADR 9) and the
+ * {@code traceId} that finds the request in the logs (ADR 33).
+ */
 @RestControllerAdvice
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
+    static final String REJECTIONS_METRIC = "wallet.business.rejections";
+
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+    private final Tracer tracer;
+    private final MeterRegistry meterRegistry;
+
+    GlobalExceptionHandler(Tracer tracer, MeterRegistry meterRegistry) {
+        this.tracer = tracer;
+        this.meterRegistry = meterRegistry;
+    }
 
     @ExceptionHandler(InvalidRequestException.class)
     ProblemDetail handleInvalidRequest(InvalidRequestException ex) {
@@ -137,13 +153,19 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return super.createResponseEntity(body, headers, status, request);
     }
 
+    /** Domain codes are a fixed set, so they are safe as a metric tag (ADR 35). */
     private ProblemDetail fromDomainException(HttpStatus status, DomainException ex) {
+        meterRegistry.counter(REJECTIONS_METRIC, "code", ex.getCode()).increment();
         return withExtras(ProblemDetail.forStatusAndDetail(status, ex.getMessage()), ex.getCode());
     }
 
     private ProblemDetail withExtras(ProblemDetail problem, String code) {
         problem.setProperty("code", code);
         problem.setProperty("timestamp", Instant.now());
+        Span span = tracer.currentSpan();
+        if (span != null && !span.context().traceId().isEmpty()) {
+            problem.setProperty("traceId", span.context().traceId());
+        }
         return problem;
     }
 

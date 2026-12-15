@@ -11,9 +11,14 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Positive;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import io.micrometer.tracing.Tracer;
 import java.math.BigDecimal;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
@@ -30,11 +35,14 @@ import org.springframework.web.bind.annotation.RestController;
 /** Security filters are off: this test is about the error format; authentication has its own tests. */
 @WebMvcTest(controllers = GlobalExceptionHandlerTest.FakeController.class)
 @AutoConfigureMockMvc(addFilters = false)
-@Import(GlobalExceptionHandlerTest.FakeController.class)
+@Import({GlobalExceptionHandlerTest.FakeController.class, GlobalExceptionHandlerTest.Observability.class})
 class GlobalExceptionHandlerTest {
 
     @Autowired
     private MockMvcTester mvc;
+
+    @Autowired
+    private MeterRegistry meterRegistry;
 
     @Test
     void notFoundBecomes404() {
@@ -78,6 +86,22 @@ class GlobalExceptionHandlerTest {
 
         assertThat(result).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
         assertThat(result).bodyJson().extractingPath("$.code").isEqualTo("INSUFFICIENT_BALANCE");
+    }
+
+    @Test
+    void domainRejectionsAreCountedByCode() {
+        double before = rejections("INSUFFICIENT_BALANCE");
+
+        mvc.get().uri("/fake/business-rule").exchange();
+
+        assertThat(rejections("INSUFFICIENT_BALANCE")).isEqualTo(before + 1);
+    }
+
+    @Test
+    void noTraceIdWithoutAnActiveSpan() {
+        MvcTestResult result = mvc.get().uri("/fake/business-rule").exchange();
+
+        assertThat(result).bodyJson().doesNotHavePath("$.traceId");
     }
 
     @Test
@@ -136,6 +160,26 @@ class GlobalExceptionHandlerTest {
         assertThat(result).bodyJson().extractingPath("$.code").isEqualTo("INTERNAL_ERROR");
         assertThat(result).bodyJson().extractingPath("$.detail").isEqualTo("An unexpected error occurred.");
         assertThat(result).bodyText().doesNotContain("db-password");
+    }
+
+    private double rejections(String code) {
+        var counter = meterRegistry.find(GlobalExceptionHandler.REJECTIONS_METRIC).tag("code", code).counter();
+        return counter == null ? 0 : counter.count();
+    }
+
+    /** The slice has no tracing or metrics auto-configuration. */
+    @TestConfiguration
+    static class Observability {
+
+        @Bean
+        Tracer tracer() {
+            return Tracer.NOOP;
+        }
+
+        @Bean
+        MeterRegistry meterRegistry() {
+            return new SimpleMeterRegistry();
+        }
     }
 
     // ----- fake controller used only by this test -----

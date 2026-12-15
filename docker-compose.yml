@@ -1,5 +1,6 @@
 # The whole stack: API + PostgreSQL + Kafka (ADRs 24, 30). Needs a .env with JWT_SECRET (see .env.example).
-# Start everything:      docker compose up -d --build     (API on http://localhost:8080)
+# Start everything:      docker compose up -d --build     (API on http://localhost:8080, metrics on
+#                                                          http://localhost:8081/actuator/prometheus)
 # Dependencies (IDE):    docker compose up -d postgres kafka
 # Stop:                  docker compose down              (data is kept in the volume)
 # Reset:                 docker compose down -v           (deletes the volume and its data)
@@ -75,8 +76,12 @@ services:
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       # Required: Compose stops with this message instead of starting an API that would refuse to boot.
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env (see .env.example)}
+      # One JSON object per line (Elastic Common Schema), with traceId and spanId, for a log platform (ADR 33).
+      LOGGING_STRUCTURED_FORMAT_CONSOLE: ecs
     ports:
       - "8080:8080"
+      # Management port bound to this machine only: metrics and health never face the network (ADR 35).
+      - "127.0.0.1:8081:8081"
     restart: unless-stopped
 
 volumes:
