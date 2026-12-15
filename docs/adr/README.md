@@ -41,3 +41,6 @@ supersedes the old one, instead of an edit.
 | [0030](0030-kafka-as-message-broker.md) | Apache Kafka as the message broker | Accepted |
 | [0031](0031-transactional-outbox.md) | Transactional outbox with a polling publisher | Accepted |
 | [0032](0032-idempotent-consumer-and-dead-letter-topic.md) | Idempotent consumer and dead letter topic | Accepted |
+| [0033](0033-structured-logs-and-tracing.md) | Structured logs and tracing with Micrometer and OpenTelemetry | Accepted |
+| [0034](0034-trace-propagation-through-outbox-and-kafka.md) | Trace propagation through the outbox and Kafka | Accepted |
+| [0035](0035-metrics-management-port-and-probes.md) | Prometheus metrics, a separate management port and health probes | Accepted |
